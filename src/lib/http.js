@@ -10,8 +10,7 @@ const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
  * en cada llamada se conserva el contexto y además se recogen los stubs de tests
  * definidos después de importar este módulo.
  *
- * @param {RequestInfo | URL} input
- * @param {RequestInit} [init]
+ * @param {Parameters<typeof fetch>} args Argumentos de `fetch` (url, opciones).
  * @returns {Promise<Response>}
  */
 const defaultFetch = (...args) => globalThis.fetch(...args);
