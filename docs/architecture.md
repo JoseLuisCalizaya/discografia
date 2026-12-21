@@ -54,6 +54,11 @@
 
 ## 3. Flujo de datos
 
+> **Convención de mappers:** los clientes de `services/musicbrainz/` e `services/itunes/`
+> devuelven los datos **crudos** tal y como llegan de la API; solo `mappers.js` los
+> convierte en modelos de dominio (`Artist`, `ReleaseGroup`, …). Las vistas nunca ven
+> campos nativos como `first-release-date` o `primary-type`.
+
 ### Búsqueda de artista (`#/`)
 
 1. `search-bar` aplica `debounce` (350 ms) y llama al callback con el término.
