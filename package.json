@@ -1,0 +1,30 @@
+{
+  "name": "discografia",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Encuentra todos los álbumes de tu artista favorito: discografía completa con portadas y tracklists usando MusicBrainz, Cover Art Archive e iTunes Search.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

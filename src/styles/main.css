@@ -1,0 +1,8 @@
+/* Punto de entrada de estilos. El orden de importación importa: tokens → base → layout → componentes. */
+@import './tokens.css';
+@import './base.css';
+@import './layout.css';
+@import './components/search.css';
+@import './components/artist.css';
+@import './components/album.css';
+@import './components/ui.css';

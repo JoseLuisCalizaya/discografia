@@ -1,0 +1,17 @@
+# Dependencias y build
+node_modules/
+dist/
+coverage/
+.vite/
+
+# Variables de entorno locales (nunca subir secretos)
+.env
+.env.local
+.env.*.local
+
+# Editores y sistema
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log

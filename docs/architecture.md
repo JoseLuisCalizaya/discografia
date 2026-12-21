@@ -1,0 +1,129 @@
+# Arquitectura
+
+## 1. Principios
+
+1. **Separación por capas con dependencias en un solo sentido.** Las capas superiores conocen a las inferiores; nunca al contrario.
+2. **Los detalles de las APIs externas no salen de `services/`.** Las vistas y componentes trabajan con modelos de dominio (`Artist`, `ReleaseGroup`, `Album`, …), no con campos como `first-release-date` o `primary-type`.
+3. **Lógica de negocio pura y testeable.** `domain/` y `utils/` no tocan DOM, red ni almacenamiento.
+4. **Sin backend ni secretos.** MusicBrainz, Cover Art Archive e iTunes Search permiten CORS y no requieren API key, así que la app es 100 % estática.
+5. **Seguridad por defecto.** Ningún dato externo se inyecta con `innerHTML`; todo el texto pasa por `textContent` mediante `lib/dom.js › el()`.
+6. **Tolerancia a fallos.** Toda llamada externa pasa por caché, limitador de tasa y reintentos con backoff.
+
+## 2. Capas y responsabilidades
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│ main.js                                                      │  Punto de entrada
+└───────────────┬──────────────────────────────────────────────┘
+                ▼
+┌──────────────────────────────────────────────────────────────┐
+│ app/            app.js (layout + router) · router.js         │  Composición y navegación
+└───────────────┬──────────────────────────────────────────────┘
+                ▼
+┌──────────────────────────────────────────────────────────────┐
+│ views/          home · artist · album · not-found            │  Una vista por ruta
+└───────┬───────────────────────────────────┬──────────────────┘
+        ▼                                   ▼
+┌───────────────────────┐       ┌──────────────────────────────┐
+│ components/           │       │ services/catalog.js          │  Fachada del catálogo
+│ layout · search ·     │       └───────────────┬──────────────┘
+│ artist · album · ui   │                       ▼
+└───────────────────────┘       ┌──────────────────────────────┐
+                                │ services/musicbrainz         │
+                                │ services/coverart            │  Adaptadores de APIs
+                                │ services/itunes              │
+                                └───────────────┬──────────────┘
+                                                ▼
+                    ┌───────────────────────┐   ┌──────────────────────┐
+                    │ lib/                  │   │ domain/ · utils/     │
+                    │ http · rate-limiter · │   │ release-group ·      │
+                    │ cache · debounce ·    │   │ errors · format      │
+                    │ storage · dom         │   │ (funciones puras)    │
+                    └───────────────────────┘   └──────────────────────┘
+```
+
+| Capa          | Puede importar de                                      | No debe importar de             |
+| ------------- | ------------------------------------------------------ | ------------------------------- |
+| `domain/`     | nada (JS puro)                                         | DOM, `lib/`, `services/`        |
+| `utils/`      | nada (JS puro)                                         | DOM, `lib/`, `services/`        |
+| `lib/`        | `domain/errors.js`, `config/`                          | `services/`, `components/`      |
+| `services/`   | `lib/`, `domain/`, `config/`                           | `components/`, `views/`, `app/` |
+| `components/` | `lib/dom.js`, `utils/`, `config/`                      | `services/` directamente        |
+| `views/`      | `components/`, `services/catalog.js`, `utils/`, `lib/` | `services/musicbrainz` directo  |
+| `app/`        | `views/`, `components/layout/`, `lib/dom.js`           | `services/`                     |
+
+## 3. Flujo de datos
+
+### Búsqueda de artista (`#/`)
+
+1. `search-bar` aplica `debounce` (350 ms) y llama al callback con el término.
+2. La vista llama a `catalog.searchArtists(query)`.
+3. `catalog` delega en `musicbrainz.client.searchArtists`, que pasa por `fetchJson` + rate limiter + caché.
+4. `musicbrainz.mappers` normaliza la respuesta a `Artist[]`.
+5. `artist-results` pinta los candidatos (foto, nombre, país, tipo, años) para desambiguar homónimos.
+6. Al elegir uno se navega a `#/artist/<mbid>`.
+
+### Discografía (`#/artist/:mbid`)
+
+1. La vista pide `catalog.getArtistDiscography(mbid)`.
+2. El cliente pagina `release-group?artist=<mbid>&release-group-status=website-default` con `limit=100` y `offset`, respetando 1 req/s.
+3. `domain/release-group.js` clasifica cada grupo (`studio`, `ep`, `single`, `live`, `compilation`, `other`) y los ordena por fecha.
+4. `album-filters` muestra las categorías con datos y `album-grid` pinta las tarjetas.
+5. La portada se resuelve con `coverart/client.js › getCoverUrl(mbid, tamaño)` directamente como `src` de la imagen; si falla (404), se muestra un placeholder.
+
+### Detalle de álbum (`#/album/:mbid`)
+
+1. `catalog.getAlbumDetail(mbid)` obtiene los releases del release group y elige el oficial.
+2. Pide el release con `inc=recordings` y normaliza el tracklist.
+3. `album-detail` + `track-list` lo muestran. Opcionalmente se piden previews a iTunes.
+
+## 4. Navegación
+
+Router por hash en `app/router.js` (funciona en hosting estático sin configuración):
+
+| Ruta             | Vista            | Parámetros |
+| ---------------- | ---------------- | ---------- |
+| `#/`             | `home-view`      | —          |
+| `#/artist/:mbid` | `artist-view`    | `{ mbid }` |
+| `#/album/:mbid`  | `album-view`     | `{ mbid }` |
+| cualquier otra   | `not-found-view` | —          |
+
+`parseHash()` tolera URLs mal codificadas y parámetros de consulta (`#/artist/:mbid?tab=singles`).
+
+## 5. Estrategia de red
+
+| Mecanismo     | Dónde                   | Detalle                                                             |
+| ------------- | ----------------------- | ------------------------------------------------------------------- |
+| Rate limiting | `lib/rate-limiter.js`   | Cola secuencial: MusicBrainz 1 req/s (1100 ms), iTunes 1 req/3 s    |
+| Reintentos    | `lib/http.js`           | Backoff exponencial en red, 429 y 5xx; respeta `Retry-After`        |
+| Caché         | `lib/cache.js`          | En memoria con TTL de 10 min, clave = URL completa                  |
+| Cancelación   | `fetchJson({ signal })` | `AbortController` en las vistas para descartar peticiones obsoletas |
+| Persistencia  | `lib/storage.js`        | Solo preferencias y búsquedas recientes (nunca catálogo completo)   |
+
+Reglas de la API que hay que respetar siempre:
+
+- **MusicBrainz:** máximo 1 petición por segundo por IP; ante `503` reintentar con espera (la API tiene límite global y a veces está saturada).
+- **iTunes:** ~20 peticiones por minuto por IP; cachear y no pedir por cada tecla.
+- **Cover Art Archive:** las portadas se usan por URL; si responde 404 se muestra un placeholder local.
+
+## 6. Manejo de errores
+
+`domain/errors.js` define la jerarquía:
+
+- `AppError` — base con `name` correcto.
+- `ApiError` — error HTTP o de red con `status`, `url` y `retryAfterSeconds`.
+- `NotFoundError` — recurso inexistente (para mostrar un estado vacío claro).
+
+Cada vista debe cubrir: **cargando** (`loading-state`), **vacío** (`empty-state`), **error** (`error-message` con reintento) y **con datos**.
+
+## 7. Pruebas
+
+- Vitest en entorno `node`; los tests viven en `tests/unit/` replicando la ruta de `src/`.
+- Se prueban primero las piezas puras y la infraestructura: `domain/release-group`, `lib/http` (con `fetch` simulado), `lib/rate-limiter`, `lib/cache`, `utils/format` y `app/router`.
+- El alias `@/` funciona también en los tests (configurado en `vite.config.js`).
+- Los componentes se probarán cuando existan, con `environment: 'jsdom'` o pruebas de integración.
+
+## 8. Decisiones registradas
+
+- [ADR 0001 — Stack: Vite + JavaScript vanilla](decisions/0001-stack-vite-vanilla-js.md)
+- [ADR 0002 — Fuentes de datos: MusicBrainz + Cover Art Archive + iTunes](decisions/0002-fuentes-de-datos.md)
