@@ -1,0 +1,277 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createMusicBrainzClient } from '@/services/musicbrainz/client.js';
+import { mapArtist } from '@/services/musicbrainz/mappers.js';
+import artistsResponse from '../../fixtures/musicbrainz-artists.json';
+
+/**
+ * Fixture: respuesta de `/artist?query=radiohead&fmt=json` adaptada y recortada
+ * (21-dic-2026). Las entradas 3 y 4 son casos sintéticos de robustez (sin
+ * `disambiguation`, sin `country`/`type` o sin `life-span`).
+ */
+
+/** Artista crudo mínimo; `overrides` añade o sustituye campos. Lo reutilizan 2.4 y 2.5. */
+const rawArtist = (overrides = {}) => ({ id: 'mbid-1', name: 'Artista', ...overrides });
+
+/** Claves del modelo `Artist`, en orden alfabético. */
+const ARTIST_KEYS = ['country', 'disambiguation', 'imageUrl', 'lifeSpan', 'mbid', 'name', 'type'];
+
+describe('mapArtist › fixture', () => {
+  const [fullArtist, homonym, withoutOptional, minimalArtist] = artistsResponse.artists;
+
+  it('el fixture contiene 4 artistas', () => {
+    expect(artistsResponse.artists).toHaveLength(4);
+  });
+
+  it('mapea el artista completo del fixture (entrada 1)', () => {
+    expect(mapArtist(fullArtist)).toStrictEqual({
+      mbid: 'a74b1b7f-71a5-4011-9441-d0b5e4122711',
+      name: 'Radiohead',
+      country: 'GB',
+      type: 'Group',
+      disambiguation: null,
+      lifeSpan: { begin: '1985', end: null, ended: false },
+      imageUrl: null,
+    });
+  });
+
+  it('mapea el homónimo con desambiguación (entrada 2)', () => {
+    expect(mapArtist(homonym)).toStrictEqual({
+      mbid: '5c2e5a1b-8f7c-4f43-9f7e-2f1d3c4b5a69',
+      name: 'Radiohead',
+      country: 'US',
+      type: 'Group',
+      disambiguation: 'tribute band',
+      lifeSpan: { begin: '2000', end: '2010', ended: true },
+      imageUrl: null,
+    });
+  });
+
+  it('mapea el artista sin country, type ni disambiguation (entrada 3)', () => {
+    expect(mapArtist(withoutOptional)).toStrictEqual({
+      mbid: 'b1f0a2c3-4d5e-4f60-8a7b-9c0d1e2f3a4b',
+      name: 'Radiohead',
+      country: null,
+      type: null,
+      disambiguation: null,
+      lifeSpan: { begin: null, end: null, ended: false },
+      imageUrl: null,
+    });
+  });
+
+  it('mapea el artista mínimo sin life-span (entrada 4)', () => {
+    expect(mapArtist(minimalArtist)).toStrictEqual({
+      mbid: 'd4e5f6a7-b8c9-4d0e-9f1a-2b3c4d5e6f70',
+      name: 'Radiohead Tribute',
+      country: null,
+      type: null,
+      disambiguation: null,
+      lifeSpan: { begin: null, end: null, ended: false },
+      imageUrl: null,
+    });
+  });
+
+  it('devuelve exactamente las claves del modelo Artist y descarta los campos extra de la API', () => {
+    for (const raw of artistsResponse.artists) {
+      expect(Object.keys(mapArtist(raw)).sort()).toStrictEqual(ARTIST_KEYS);
+    }
+
+    const mapped = mapArtist(fullArtist);
+    expect(mapped).not.toHaveProperty('sort-name');
+    expect(mapped).not.toHaveProperty('type-id');
+    expect(mapped).not.toHaveProperty('area');
+    expect(mapped).not.toHaveProperty('score');
+  });
+
+  it('recorta el nombre e ignora el imageUrl del crudo', () => {
+    const mapped = mapArtist(
+      rawArtist({ name: '  Radiohead  ', imageUrl: 'https://example.test/foto.jpg' }),
+    );
+
+    expect(mapped.name).toBe('Radiohead');
+    expect(mapped.imageUrl).toBeNull();
+    // Si el mapper hiciera spread de raw, aparecerían claves extra (p. ej. `id`).
+    expect(Object.keys(mapped).sort()).toStrictEqual(ARTIST_KEYS);
+  });
+});
+
+describe('mapArtist › lifeSpan y campos opcionales', () => {
+  it.each([
+    ['sin la propiedad life-span', {}, { begin: null, end: null, ended: false }],
+    ['null', { 'life-span': null }, { begin: null, end: null, ended: false }],
+    ['objeto vacío', { 'life-span': {} }, { begin: null, end: null, ended: false }],
+    ['un string (no-objeto)', { 'life-span': '1985' }, { begin: null, end: null, ended: false }],
+    ['un array', { 'life-span': [] }, { begin: null, end: null, ended: false }],
+    [
+      'begin sin ended',
+      { 'life-span': { begin: '1985' } },
+      { begin: '1985', end: null, ended: false },
+    ],
+    [
+      'ended null',
+      { 'life-span': { begin: '1985', ended: null } },
+      { begin: '1985', end: null, ended: false },
+    ],
+    [
+      'ended false',
+      { 'life-span': { begin: '1985', ended: false } },
+      { begin: '1985', end: null, ended: false },
+    ],
+    [
+      'ended true con end',
+      { 'life-span': { begin: '2000', end: '2010', ended: true } },
+      { begin: '2000', end: '2010', ended: true },
+    ],
+    [
+      'begin y end vacíos',
+      { 'life-span': { begin: '', end: '', ended: false } },
+      { begin: null, end: null, ended: false },
+    ],
+    [
+      'espacios alrededor',
+      { 'life-span': { begin: ' 1985 ', end: ' 2010 ', ended: true } },
+      { begin: '1985', end: '2010', ended: true },
+    ],
+    [
+      'begin y end en blanco',
+      { 'life-span': { begin: '   ', end: '   ', ended: false } },
+      { begin: null, end: null, ended: false },
+    ],
+    [
+      'años numéricos',
+      { 'life-span': { begin: 1985, end: 2010, ended: true } },
+      { begin: null, end: null, ended: true },
+    ],
+  ])('normaliza life-span cuando es %s', (_caso, overrides, expected) => {
+    const { lifeSpan } = mapArtist(rawArtist(overrides));
+    expect(lifeSpan).toStrictEqual(expected);
+    expect(typeof lifeSpan.ended).toBe('boolean');
+  });
+
+  it.each([
+    [
+      'sin country, type ni disambiguation',
+      {},
+      { country: null, type: null, disambiguation: null },
+    ],
+    [
+      'null explícito',
+      { country: null, type: null, disambiguation: null },
+      { country: null, type: null, disambiguation: null },
+    ],
+    [
+      'cadenas vacías',
+      { country: '', type: '', disambiguation: '' },
+      { country: null, type: null, disambiguation: null },
+    ],
+    [
+      'solo espacios',
+      { country: '   ', type: ' ', disambiguation: '\t' },
+      { country: null, type: null, disambiguation: null },
+    ],
+    [
+      'valores no-string',
+      { country: ['GB'], type: 42, disambiguation: { es: 'x' } },
+      { country: null, type: null, disambiguation: null },
+    ],
+    [
+      'texto con espacios',
+      { country: ' GB ', type: ' Group ', disambiguation: ' tribute band ' },
+      { country: 'GB', type: 'Group', disambiguation: 'tribute band' },
+    ],
+  ])('normaliza los campos opcionales cuando hay %s', (_caso, overrides, expected) => {
+    const artist = mapArtist(rawArtist(overrides));
+    expect({
+      country: artist.country,
+      type: artist.type,
+      disambiguation: artist.disambiguation,
+    }).toStrictEqual(expected);
+  });
+});
+
+describe('mapArtist › robustez de entrada', () => {
+  const ERROR_MESSAGE = 'mapArtist: se esperaba un objeto de artista de MusicBrainz';
+
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['un string', 'Radiohead'],
+    ['un número', 42],
+    ['un booleano', true],
+    ['un array', []],
+    ['una función', () => {}],
+  ])('lanza TypeError con %s', (_caso, input) => {
+    expect(() => mapArtist(input)).toThrow(TypeError);
+    expect(() => mapArtist(input)).toThrow(ERROR_MESSAGE);
+  });
+
+  it('un objeto vacío produce el Artist de fallback', () => {
+    expect(mapArtist({})).toStrictEqual({
+      mbid: '',
+      name: 'Artista desconocido',
+      country: null,
+      type: null,
+      disambiguation: null,
+      lifeSpan: { begin: null, end: null, ended: false },
+      imageUrl: null,
+    });
+  });
+
+  it.each([
+    ['sin name', { id: 'x' }],
+    ['name vacío', { id: 'x', name: '' }],
+    ['name solo con espacios', { id: 'x', name: '   ' }],
+  ])('usa "Artista desconocido" cuando %s', (_caso, raw) => {
+    const mapped = mapArtist(raw);
+    expect(mapped.name).toBe('Artista desconocido');
+    expect(mapped.mbid).toBe('x');
+  });
+
+  it('no muta el objeto raw ni comparte referencias con él', () => {
+    const raw = {
+      id: 'mbid-1',
+      name: 'Radiohead',
+      country: 'GB',
+      'life-span': { begin: '1985', ended: null },
+    };
+    const before = structuredClone(raw);
+
+    const mapped = mapArtist(raw);
+
+    expect(raw).toStrictEqual(before);
+    expect(mapped).not.toBe(raw);
+    expect(mapped.lifeSpan).not.toBe(raw['life-span']);
+  });
+});
+
+describe('mapArtist › integración con searchArtists', () => {
+  it('convierte los artistas crudos del cliente en Artist de dominio', async () => {
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => artistsResponse,
+    }));
+    const client = createMusicBrainzClient({
+      fetchImpl,
+      limiter: { schedule: (task) => task() },
+      cache: { get: () => undefined, set: () => undefined },
+    });
+
+    const rawArtists = await client.searchArtists('Radiohead');
+    const artists = rawArtists.map(mapArtist);
+
+    expect(artists).toHaveLength(4);
+    expect(artists.map((artist) => artist.mbid)).toStrictEqual([
+      'a74b1b7f-71a5-4011-9441-d0b5e4122711',
+      '5c2e5a1b-8f7c-4f43-9f7e-2f1d3c4b5a69',
+      'b1f0a2c3-4d5e-4f60-8a7b-9c0d1e2f3a4b',
+      'd4e5f6a7-b8c9-4d0e-9f1a-2b3c4d5e6f70',
+    ]);
+    for (const artist of artists) {
+      expect(artist.imageUrl).toBeNull();
+      expect(typeof artist.lifeSpan.ended).toBe('boolean');
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[0][0]).toContain('/artist?');
+  });
+});
