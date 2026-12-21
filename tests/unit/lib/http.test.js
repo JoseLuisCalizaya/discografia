@@ -68,4 +68,35 @@ describe('fetchJson', () => {
     ).rejects.toMatchObject({ name: 'ApiError', status: 0 });
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
+
+  it('usa globalThis.fetch en cada llamada y le pasa this = globalThis', async () => {
+    let receivedThis;
+    const fetchSpy = vi.fn(function fakeFetch() {
+      receivedThis = this;
+      return Promise.resolve(jsonResponse({ ok: true }));
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    try {
+      await expect(fetchJson('https://api.test/x')).resolves.toEqual({ ok: true });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith('https://api.test/x', expect.any(Object));
+      expect(receivedThis).toBe(globalThis);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('llama con this = globalThis aunque se inyecte un fetchImpl sin bind', async () => {
+    let receivedThis;
+    const unboundFetch = function fakeFetch() {
+      receivedThis = this;
+      return Promise.resolve(jsonResponse({ ok: true }));
+    };
+
+    await expect(fetchJson('https://api.test/x', { fetchImpl: unboundFetch })).resolves.toEqual({
+      ok: true,
+    });
+    expect(receivedThis).toBe(globalThis);
+  });
 });

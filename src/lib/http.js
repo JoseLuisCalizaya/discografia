@@ -3,12 +3,28 @@ import { ApiError } from '@/domain/errors.js';
 const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
 
 /**
+ * Envuelve el fetch global para llamarlo siempre como método de `globalThis`.
+ *
+ * En los navegadores, invocar el `fetch` nativo como función suelta (en módulos
+ * ES `this` es `undefined`) lanza "Illegal invocation". Al leer `globalThis.fetch`
+ * en cada llamada se conserva el contexto y además se recogen los stubs de tests
+ * definidos después de importar este módulo.
+ *
+ * @param {RequestInfo | URL} input
+ * @param {RequestInit} [init]
+ * @returns {Promise<Response>}
+ */
+const defaultFetch = (...args) => globalThis.fetch(...args);
+
+/**
  * Petición GET que devuelve JSON con reintentos y backoff.
  *
  * - Reintenta errores de red, `429` y `5xx` hasta `retries` veces.
  * - Respeta la cabecera `Retry-After` (en segundos) cuando la API la envía.
  * - Lanza `ApiError` (con `status`, `url` y `retryAfterSeconds`) si no hay éxito.
  * - Si se aborta con `signal`, relanza el error original de cancelación.
+ * - `fetchImpl` se invoca con `this = globalThis` para que el `fetch` nativo del
+ *   navegador funcione aunque se inyecte sin `bind`.
  *
  * @param {string} url
  * @param {{
@@ -21,13 +37,16 @@ const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
  */
 export async function fetchJson(
   url,
-  { fetchImpl = fetch, retries = 2, baseDelayMs = 800, signal } = {},
+  { fetchImpl = defaultFetch, retries = 2, baseDelayMs = 800, signal } = {},
 ) {
   for (let attempt = 0; ; attempt += 1) {
     let response;
 
     try {
-      response = await fetchImpl(url, { headers: { Accept: 'application/json' }, signal });
+      response = await fetchImpl.call(globalThis, url, {
+        headers: { Accept: 'application/json' },
+        signal,
+      });
     } catch (cause) {
       if (signal?.aborted) throw cause;
       if (attempt >= retries) {
