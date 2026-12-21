@@ -24,8 +24,9 @@ function createTestClient({ fetchImpl, cache } = {}) {
 }
 
 describe('createMusicBrainzClient', () => {
-  it('exporta la instancia compartida musicbrainzClient con get()', () => {
+  it('exporta la instancia compartida musicbrainzClient con get() y searchArtists()', () => {
     expect(typeof musicbrainzClient.get).toBe('function');
+    expect(typeof musicbrainzClient.searchArtists).toBe('function');
   });
 
   it('construye la URL con fmt=json y codifica los parámetros', async () => {
@@ -35,9 +36,13 @@ describe('createMusicBrainzClient', () => {
     await client.get('/artist', { query: 'Soda Stereo & Niños', limit: 10 });
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(fetchImpl.mock.calls[0][0]).toBe(
-      'https://musicbrainz.org/ws/2/artist?fmt=json&query=Soda+Stereo+%26+Ni%C3%B1os&limit=10',
-    );
+    const calledUrl = new URL(fetchImpl.mock.calls[0][0]);
+    expect(calledUrl.origin + calledUrl.pathname).toBe('https://musicbrainz.org/ws/2/artist');
+    expect(calledUrl.searchParams.get('fmt')).toBe('json');
+    expect(calledUrl.searchParams.get('query')).toBe('Soda Stereo & Niños');
+    expect(calledUrl.searchParams.get('limit')).toBe('10');
+    expect(calledUrl.search).toContain('%26');
+    expect(calledUrl.search).toContain('%C3%B1');
     expect(fetchImpl.mock.calls[0][1]).toEqual({
       headers: { Accept: 'application/json' },
       signal: undefined,
@@ -50,9 +55,10 @@ describe('createMusicBrainzClient', () => {
 
     await client.get('/artist', { query: 'Radiohead', offset: undefined, limit: 10 });
 
-    expect(fetchImpl.mock.calls[0][0]).toBe(
-      'https://musicbrainz.org/ws/2/artist?fmt=json&query=Radiohead&limit=10',
-    );
+    const calledUrl = new URL(fetchImpl.mock.calls[0][0]);
+    expect(calledUrl.searchParams.get('query')).toBe('Radiohead');
+    expect(calledUrl.searchParams.get('limit')).toBe('10');
+    expect(calledUrl.searchParams.has('offset')).toBe(false);
   });
 
   it('reutiliza la caché en peticiones idénticas sin llamar al fetch ni al limitador', async () => {
@@ -124,6 +130,106 @@ describe('createMusicBrainzClient', () => {
     );
     await expect(client.get('/artist', { query: 'x' })).resolves.toEqual({ ok: true });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('searchArtists', () => {
+  /** URL de la primera llamada al fetch simulado. */
+  const firstCalledUrl = (fetchImpl) => new URL(fetchImpl.mock.calls[0][0]);
+
+  it('busca en /artist con query, limit por defecto y fmt=json, y devuelve los artistas', async () => {
+    const artists = [{ id: 'mbid-1', name: 'Radiohead', country: 'GB' }];
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({ artists }));
+    const { client } = createTestClient({ fetchImpl });
+
+    const result = await client.searchArtists('Radiohead');
+
+    expect(result).toEqual(artists);
+    const calledUrl = firstCalledUrl(fetchImpl);
+    expect(calledUrl.origin + calledUrl.pathname).toBe('https://musicbrainz.org/ws/2/artist');
+    expect(calledUrl.searchParams.get('fmt')).toBe('json');
+    expect(calledUrl.searchParams.get('query')).toBe('Radiohead');
+    expect(calledUrl.searchParams.get('limit')).toBe('10');
+  });
+
+  it('recorta el término de búsqueda antes de enviarlo', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({ artists: [] }));
+    const { client } = createTestClient({ fetchImpl });
+
+    await client.searchArtists('  Radiohead  ');
+
+    expect(firstCalledUrl(fetchImpl).searchParams.get('query')).toBe('Radiohead');
+  });
+
+  it.each([
+    [5, '5'],
+    [500, '100'],
+    [0, '1'],
+    [-5, '1'],
+    [3.9, '3'],
+    ['25', '25'],
+    ['abc', '10'],
+    [Number.NaN, '10'],
+    [Number.POSITIVE_INFINITY, '10'],
+    [Number.NEGATIVE_INFINITY, '10'],
+    [null, '10'],
+  ])('normaliza el límite %o a limit=%s', async (limit, expected) => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({ artists: [] }));
+    const { client } = createTestClient({ fetchImpl });
+
+    await client.searchArtists('Radiohead', { limit });
+
+    expect(firstCalledUrl(fetchImpl).searchParams.get('limit')).toBe(expected);
+  });
+
+  it.each(['', 'a', '   ', ' a ', null, undefined])(
+    'no consulta la red con el término %o',
+    async (query) => {
+      const fetchImpl = vi.fn();
+      const { client, limiter } = createTestClient({ fetchImpl });
+
+      await expect(client.searchArtists(query)).resolves.toEqual([]);
+
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(limiter.schedule).not.toHaveBeenCalled();
+    },
+  );
+
+  it('devuelve [] si la respuesta no trae un array artists', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ count: 0 }))
+      .mockResolvedValueOnce(jsonResponse({ artists: null }));
+    const { client } = createTestClient({ fetchImpl });
+
+    await expect(client.searchArtists('Radiohead')).resolves.toEqual([]);
+    await expect(client.searchArtists('Portishead')).resolves.toEqual([]);
+  });
+
+  it('propaga los errores HTTP como ApiError', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({}, { status: 404 }));
+    const { client } = createTestClient({ fetchImpl });
+
+    await expect(client.searchArtists('Radiohead')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 404,
+    });
+  });
+
+  it('pasa el AbortSignal al fetch y propaga la cancelación', async () => {
+    const controller = new AbortController();
+    const abortError = new Error('The operation was aborted.');
+    abortError.name = 'AbortError';
+    const fetchImpl = vi.fn().mockRejectedValue(abortError);
+    const { client } = createTestClient({ fetchImpl });
+
+    controller.abort();
+
+    await expect(client.searchArtists('Radiohead', { signal: controller.signal })).rejects.toBe(
+      abortError,
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[0][1].signal).toBe(controller.signal);
   });
 });
 

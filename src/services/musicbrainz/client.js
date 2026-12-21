@@ -26,8 +26,26 @@ const defaultLimiter = createRateLimiter({
 const defaultCache = createCache({ ttlMs: config.limits.cacheTtlMs });
 
 /**
+ * Normaliza el parámetro `limit` de búsqueda: entero acotado a [min, max].
+ * `undefined`, `null`, `''`, valores no numéricos e infinitos usan `fallback`.
+ *
+ * @param {unknown} limit
+ * @param {number} [fallback]
+ * @param {number} [min]
+ * @param {number} [max]
+ * @returns {number}
+ */
+function clampLimit(limit, fallback = 10, min = 1, max = 100) {
+  if (limit === null || limit === undefined || limit === '') return fallback;
+  const n = Number(limit);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(n)));
+}
+
+/**
  * @typedef {object} MusicBrainzClient
  * @property {(path: string, params?: Record<string, string | number>, options?: { signal?: AbortSignal }) => Promise<any>} get
+ * @property {(query: string, options?: { limit?: number, signal?: AbortSignal }) => Promise<any[]>} searchArtists
  */
 
 /**
@@ -76,7 +94,31 @@ export function createMusicBrainzClient({
     return body;
   }
 
-  return { get };
+  /**
+   * Busca artistas por nombre: `GET /artist?fmt=json&query=<term>&limit=<n>`.
+   *
+   * - Recorta el término y no consulta la red con menos de 2 caracteres.
+   *   Decisión de producto: el autocompletado no busca con una sola letra, así
+   *   que artistas como «X» quedan fuera de esta versión. Si se necesitan, la UI
+   *   debería disparar la búsqueda con Enter y aquí añadir una opción
+   *   (p. ej. `allowSingleChar`) en lugar de bajar el umbral global.
+   * - `limit`: 10 por defecto, entero acotado a 1..100 (ver `clampLimit`).
+   * - Devuelve el array crudo `artists` de MusicBrainz (vacío si no viene);
+   *   la normalización a `Artist` es responsabilidad de `./mappers.js`.
+   *
+   * @param {string} query Término de búsqueda (nombre del artista).
+   * @param {{ limit?: number, signal?: AbortSignal }} [options]
+   * @returns {Promise<any[]>} artistas crudos de MusicBrainz
+   */
+  async function searchArtists(query, { limit = 10, signal } = {}) {
+    const term = String(query ?? '').trim();
+    if (term.length < 2) return [];
+
+    const body = await get('/artist', { query: term, limit: clampLimit(limit) }, { signal });
+    return Array.isArray(body?.artists) ? body.artists : [];
+  }
+
+  return { get, searchArtists };
 }
 
 /** Instancia compartida por la aplicación (la usará `services/catalog.js`). */
