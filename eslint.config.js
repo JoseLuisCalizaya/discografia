@@ -22,11 +22,22 @@ export default [
     rules: sharedRules,
   },
   {
-    files: ['*.config.js', 'tests/**/*.js'],
+    files: ['*.config.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
       globals: globals.node,
+    },
+    rules: sharedRules,
+  },
+  {
+    // Los tests de componentes corren en jsdom (`// @vitest-environment jsdom`),
+    // por eso disponen de globals de Node y de navegador.
+    files: ['tests/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: { ...globals.node, ...globals.browser },
     },
     rules: sharedRules,
   },
