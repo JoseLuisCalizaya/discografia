@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCache } from '@/lib/cache.js';
+import { createRateLimiter } from '@/lib/rate-limiter.js';
 import { createMusicBrainzClient, musicbrainzClient } from '@/services/musicbrainz/client.js';
 
 /** Respuesta mínima tipo `fetch` para las pruebas. */
@@ -230,6 +231,35 @@ describe('searchArtists', () => {
     );
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(fetchImpl.mock.calls[0][1].signal).toBe(controller.signal);
+  });
+
+  it('espacia las peticiones consecutivas con el rate limiter real (tiempo simulado)', async () => {
+    let current = 0;
+    const waits = [];
+    const starts = [];
+    const limiter = createRateLimiter({
+      minIntervalMs: 1100,
+      now: () => current,
+      sleep: async (ms) => {
+        waits.push(ms);
+        current += ms;
+      },
+    });
+    const fetchImpl = vi.fn(async (url) => {
+      starts.push(current);
+      return jsonResponse({ artists: [{ id: url }] });
+    });
+    const client = createMusicBrainzClient({
+      fetchImpl,
+      limiter,
+      cache: createCache({ ttlMs: 60_000 }),
+    });
+
+    await Promise.all([client.searchArtists('Radiohead'), client.searchArtists('Portishead')]);
+
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(starts).toEqual([0, 1100]);
+    expect(waits).toEqual([1100]);
   });
 });
 
