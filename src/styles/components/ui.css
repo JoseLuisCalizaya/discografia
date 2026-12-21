@@ -1,5 +1,117 @@
 /*
- * Estilos de componentes de interfaz genéricos.
- * Componentes: loading-state, empty-state, error-message.
- * Clases previstas: .loading-state, .empty-state, .error-message.
+ * Componentes de estado genéricos: loading-state, empty-state y error-message.
+ * Solo tokens de `tokens.css` para color, espaciado, radios y sombras; los valores
+ * estructurales (bordes de 1px, tamaños de fuente en rem, duración de animación)
+ * van literales. El modo oscuro sale gratis al usar los tokens de color.
  */
+
+/* ---------- loading-state ---------- */
+
+.loading-state {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-4);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.loading-state__spinner {
+  inline-size: var(--space-8);
+  block-size: var(--space-8);
+  border: 3px solid var(--color-border);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: ui-spin 0.8s linear infinite;
+}
+
+.loading-state__message {
+  margin-bottom: 0;
+  font-size: 0.9375rem;
+}
+
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-state__spinner {
+    animation: none;
+  }
+}
+
+/* ---------- empty-state ---------- */
+
+.empty-state {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-6);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.empty-state__title {
+  margin-bottom: 0;
+  color: var(--color-text);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.empty-state__description {
+  max-width: 48ch;
+  margin-bottom: 0;
+  font-size: 0.9375rem;
+}
+
+/* ---------- error-message ---------- */
+
+.error-message {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-danger);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.error-message__title {
+  margin-bottom: 0;
+  color: var(--color-danger);
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.error-message__detail {
+  margin-bottom: 0;
+  color: var(--color-text-muted);
+  font-size: 0.9375rem;
+}
+
+.error-message__retry {
+  justify-self: start;
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.error-message__retry:hover {
+  filter: brightness(1.08);
+}
+
+.error-message__retry:active {
+  filter: brightness(0.95);
+}
