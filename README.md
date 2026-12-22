@@ -78,7 +78,7 @@ proyect/
 │   │   └── coverart/             #   URLs de portadas del Cover Art Archive
 │   ├── domain/                   # Lógica de negocio pura y testeable (sin DOM ni fetch)
 │   │   ├── models.js             #   Typedefs de dominio (Artist, ReleaseGroup, …)
-│   │   ├── release-group.js      #   Clasificar y ordenar la discografía
+│   │   ├── release-group.js      #   Agrupar y ordenar la discografía (modelos ya normalizados)
 │   │   └── errors.js             #   AppError, ApiError, NotFoundError
 │   ├── lib/                      # Infraestructura reutilizable y agnóstica del dominio
 │   │   ├── http.js               #   fetch con reintentos, Retry-After y cancelación (AbortSignal)
@@ -96,7 +96,7 @@ proyect/
 │       ├── layout.css            # Estructura global y layout
 │       └── components/           # Estilos por dominio: search, artist, album, ui
 ├── tests/
-│   ├── fixtures/                 # Respuestas de API adaptadas para los tests (musicbrainz-artists.json)
+│   ├── fixtures/                 # Respuestas de API adaptadas para los tests (artistas y release groups)
 │   └── unit/                     # Tests espejo de src/
 │       ├── app/ · domain/ · lib/ · utils/
 │       ├── services/             #   client, mappers y fachada catalog (unitarios + integración)

@@ -75,9 +75,9 @@
 
 1. La vista pide `catalog.getArtistDiscography(mbid)`.
 2. El cliente pagina `release-group?artist=<mbid>&release-group-status=website-default` con `limit=100` y `offset`, respetando 1 req/s.
-3. `domain/release-group.js` clasifica cada grupo (`studio`, `ep`, `single`, `live`, `compilation`, `other`) y los ordena por fecha.
-4. `album-filters` muestra las categorías con datos y `album-grid` pinta las tarjetas.
-5. La portada se resuelve con `coverart/client.js › getCoverUrl(mbid, tamaño)` directamente como `src` de la imagen; si falla (404), se muestra un placeholder.
+3. `musicbrainz.mappers › mapReleaseGroup` clasifica cada grupo crudo (`studio`, `ep`, `single`, `live`, `compilation`, `other`), calcula su `coverUrl` (con `coverart/client.js › getCoverUrl(mbid, 500)`) y lo normaliza a `ReleaseGroup`. La clasificación vive aquí porque depende de los campos nativos de MusicBrainz (`primary-type`, `secondary-types`).
+4. `domain/release-group.js` solo agrupa y ordena los grupos **ya normalizados** (`groupByCategory` / `sortByReleaseDate`).
+5. `album-filters` muestra las categorías con datos y `album-grid` pinta las tarjetas; el `coverUrl` de cada `ReleaseGroup` se usa directamente como `src` de la imagen y, si falla (404), se muestra un placeholder.
 
 ### Detalle de álbum (`#/album/:mbid`)
 
