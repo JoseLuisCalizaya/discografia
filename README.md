@@ -2,7 +2,7 @@
 
 Aplicación web que busca un artista y muestra **toda su discografía**: álbumes de estudio, EP, sencillos, discos en vivo y recopilaciones, con portadas, fecha de lanzamiento y tracklist.
 
-> **Estado:** estructura inicial (Fase 1). El buscador y las vistas con datos reales se implementan en las fases siguientes del [roadmap](#roadmap).
+> **Estado:** Fase 2 en progreso. Listos: modelos de dominio, capa de datos de búsqueda (`musicbrainz/client.js`, `mappers.js`, fachada `catalog.searchArtists`) y componentes de estado (`loading-state`, `empty-state`, `error-message`) con estilos y tests. Faltan la barra de búsqueda, `artist-results`, `home-view` y las vistas de artista/álbum ([roadmap](#roadmap)).
 
 ## Stack
 
@@ -10,7 +10,7 @@ Aplicación web que busca un artista y muestra **toda su discografía**: álbume
 | -------------------- | ------------------------------------------------- | --------------------------------------------------------------------- |
 | Build y dev server   | [Vite 8](https://vite.dev)                        | Arranque instantáneo, HMR, build estático y variables `VITE_*`        |
 | Interfaz             | JavaScript vanilla (ES modules) + CSS con tokens  | Sin dependencias de runtime; ideal para una materia de desarrollo web |
-| Pruebas              | [Vitest 5](https://vitest.dev)                    | Mismo pipeline que Vite; tests unitarios rápidos                      |
+| Pruebas              | [Vitest 5](https://vitest.dev) + jsdom            | Mismo pipeline que Vite; tests unitarios y de componentes (jsdom)     |
 | Calidad              | ESLint 10 (flat config) + Prettier + EditorConfig | Estilo consistente y errores detectados antes del commit              |
 | Integración continua | GitHub Actions                                    | `format:check`, `lint`, `test` y `build` en cada push/PR              |
 
@@ -72,15 +72,16 @@ proyect/
 │   │   ├── album/                #   album-card, album-detail, track-list
 │   │   └── ui/                   #   loading-state, empty-state, error-message
 │   ├── services/                 # Única capa que habla con APIs externas
-│   │   ├── catalog.js            #   Fachada que unifica fuentes para las vistas
-│   │   ├── musicbrainz/          #   client (endpoints) + mappers (respuesta → dominio)
+│   │   ├── catalog.js            #   Fachada para las vistas (hoy: searchArtists)
+│   │   ├── musicbrainz/          #   client (peticiones + caché + rate limit) + mappers (respuesta → dominio)
 │   │   ├── itunes/               #   client + mappers (previews y portadas)
 │   │   └── coverart/             #   URLs de portadas del Cover Art Archive
 │   ├── domain/                   # Lógica de negocio pura y testeable (sin DOM ni fetch)
+│   │   ├── models.js             #   Typedefs de dominio (Artist, ReleaseGroup, …)
 │   │   ├── release-group.js      #   Clasificar y ordenar la discografía
 │   │   └── errors.js             #   AppError, ApiError, NotFoundError
 │   ├── lib/                      # Infraestructura reutilizable y agnóstica del dominio
-│   │   ├── http.js               #   fetch con timeout, reintentos y Retry-After
+│   │   ├── http.js               #   fetch con reintentos, Retry-After y cancelación (AbortSignal)
 │   │   ├── rate-limiter.js       #   Cola secuencial (MusicBrainz 1 req/s, iTunes 1/3 s)
 │   │   ├── cache.js              #   Caché en memoria con TTL
 │   │   ├── debounce.js           #   Debounce para el buscador
@@ -95,7 +96,11 @@ proyect/
 │       ├── layout.css            # Estructura global y layout
 │       └── components/           # Estilos por dominio: search, artist, album, ui
 ├── tests/
-│   └── unit/                     # Tests unitarios espejo de src/ (domain, lib, utils, app)
+│   ├── fixtures/                 # Respuestas de API adaptadas para los tests (musicbrainz-artists.json)
+│   └── unit/                     # Tests espejo de src/
+│       ├── app/ · domain/ · lib/ · utils/
+│       ├── services/             #   client, mappers y fachada catalog (unitarios + integración)
+│       └── components/ui/        #   loading-state, empty-state, error-message (jsdom)
 ├── .editorconfig
 ├── .env.example                  # Variables VITE_* documentadas
 ├── .gitignore
@@ -138,11 +143,13 @@ Reglas de dependencia (detalle en [`docs/architecture.md`](docs/architecture.md)
 - Las peticiones externas siempre pasan por `fetchJson` + caché + rate limiter.
 - Sin secretos en el repositorio: las APIs elegidas son abiertas y `.env` solo contiene configuración pública.
 - Cada vista debe cubrir sus cuatro estados: cargando, con datos, vacío y error.
+- Tests de componentes: primera línea `// @vitest-environment jsdom` y archivo en `tests/unit/components/`; el resto de la suite corre en entorno `node`.
 
 ## Roadmap
 
 - [x] **Fase 1 — Base del proyecto:** estructura, Vite, ESLint, Prettier, Vitest, CI, configuración, utilidades (`http`, `rate-limiter`, `cache`, `dom`, `storage`, `format`), dominio de release groups, router y layout.
-- [ ] **Fase 2 — Buscador:** `search-bar` con debounce, `artist-results`, `musicbrainz.searchArtists()`.
+- [x] **Fase 2a — Capa de datos y estados de UI:** modelos de dominio (`domain/models.js`), cliente MusicBrainz (`get`, `searchArtists` con caché y rate limit), `mapArtist`, fachada `catalog.searchArtists`, y componentes `loading-state`, `empty-state` y `error-message` con estilos y tests.
+- [ ] **Fase 2b — Buscador (UI):** `search-bar` con debounce, `artist-results` y `home-view` conectada a `catalog.searchArtists`.
 - [ ] **Fase 3 — Vista de artista:** cabecera, pestañas por categoría (estudio / EP / sencillos / en vivo / recopilaciones), rejilla de álbumes con portadas de Cover Art Archive.
 - [ ] **Fase 4 — Detalle de álbum:** tracklist desde MusicBrainz.
 - [ ] **Fase 5 — Previews (opcional):** previews de 30 s con iTunes Search y enlace a la tienda.
