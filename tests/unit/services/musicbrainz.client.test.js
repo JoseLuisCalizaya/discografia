@@ -379,6 +379,128 @@ describe('getArtist', () => {
   });
 });
 
+/** `count` release groups crudos con ids correlativos. */
+const makeRawGroups = (count, start = 0) =>
+  Array.from({ length: count }, (_, i) => ({
+    id: `rg-${start + i}`,
+    title: `Álbum ${start + i}`,
+  }));
+
+/** `fetch` simulado que sirve páginas de un catálogo de `total` elementos según offset/limit. */
+function pagedFetch(total) {
+  return vi.fn(async (url) => {
+    const { searchParams } = new URL(url);
+    const offset = Number(searchParams.get('offset'));
+    const limit = Number(searchParams.get('limit'));
+    const pageSize = Math.max(0, Math.min(limit, total - offset));
+    return jsonResponse({
+      'release-group-count': total,
+      'release-group-offset': offset,
+      'release-groups': makeRawGroups(pageSize, offset),
+    });
+  });
+}
+
+/** Parámetros de cada llamada al `fetch` simulado, ya parseados. */
+const calledParams = (fetchImpl) =>
+  fetchImpl.mock.calls.map(([url]) => Object.fromEntries(new URL(url).searchParams));
+
+describe('getReleaseGroups › paginación', () => {
+  it('una sola página: envía los parámetros del browse y devuelve los grupos crudos en orden', async () => {
+    const fetchImpl = pagedFetch(2);
+    const { client } = createTestClient({ fetchImpl });
+
+    const groups = await client.getReleaseGroups('mbid-1');
+
+    expect(groups).toStrictEqual(makeRawGroups(2, 0));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(calledParams(fetchImpl)).toStrictEqual([
+      {
+        fmt: 'json',
+        artist: 'mbid-1',
+        'release-group-status': 'website-default',
+        limit: '100',
+        offset: '0',
+      },
+    ]);
+    const calledUrl = new URL(fetchImpl.mock.calls[0][0]);
+    expect(calledUrl.pathname).toBe('/ws/2/release-group');
+  });
+
+  it('recorre todas las páginas (250 grupos → 3 páginas) y conserva el orden', async () => {
+    const fetchImpl = pagedFetch(250);
+    const { client } = createTestClient({ fetchImpl });
+
+    const groups = await client.getReleaseGroups('mbid-1');
+
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(calledParams(fetchImpl).map((params) => [params.limit, params.offset])).toStrictEqual([
+      ['100', '0'],
+      ['100', '100'],
+      ['100', '200'],
+    ]);
+    expect(groups).toHaveLength(250);
+    expect(groups[0].id).toBe('rg-0');
+    expect(groups[249].id).toBe('rg-249');
+  });
+
+  it('se detiene al alcanzar release-group-count (200 grupos → 2 páginas, sin página vacía extra)', async () => {
+    const fetchImpl = pagedFetch(200);
+    const { client } = createTestClient({ fetchImpl });
+
+    const groups = await client.getReleaseGroups('mbid-1');
+
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(calledParams(fetchImpl).map((params) => params.offset)).toStrictEqual(['0', '100']);
+    expect(groups).toHaveLength(200);
+  });
+
+  it('respeta un limit personalizado y lo acota a 100', async () => {
+    const custom = pagedFetch(120);
+    const groups = await createTestClient({ fetchImpl: custom }).client.getReleaseGroups('mbid-1', {
+      limit: 50,
+    });
+
+    expect(calledParams(custom).map((params) => [params.limit, params.offset])).toStrictEqual([
+      ['50', '0'],
+      ['50', '50'],
+      ['50', '100'],
+    ]);
+    expect(groups).toHaveLength(120);
+
+    const huge = pagedFetch(150);
+    await createTestClient({ fetchImpl: huge }).client.getReleaseGroups('mbid-1', { limit: 500 });
+    const hugeParams = calledParams(huge);
+    expect(hugeParams.map((params) => params.limit)).toStrictEqual(['100', '100']);
+    expect(hugeParams.map((params) => params.offset)).toStrictEqual(['0', '100']);
+  });
+
+  it.each([
+    ['0 (inválido → 20)', 0, 20],
+    ['negativo (-3 → 1)', -3, 1],
+    ['decimal (3.9 → 3)', 3.9, 3],
+    ['Infinity (inválido → 20)', Number.POSITIVE_INFINITY, 20],
+    ["'abc' (inválido → 20)", 'abc', 20],
+    ['undefined (por defecto → 20)', undefined, 20],
+  ])('maxPages: %s', async (_caso, maxPages, expectedPages) => {
+    // Fake «sin fin»: siempre 100 grupos y un total enorme, así manda el tope maxPages.
+    const fetchImpl = vi.fn(async (url) => {
+      const { searchParams } = new URL(url);
+      const offset = Number(searchParams.get('offset'));
+      return jsonResponse({
+        'release-group-count': 9999,
+        'release-groups': makeRawGroups(100, offset),
+      });
+    });
+    const { client } = createTestClient({ fetchImpl });
+
+    const groups = await client.getReleaseGroups('mbid-1', { maxPages });
+
+    expect(fetchImpl).toHaveBeenCalledTimes(expectedPages);
+    expect(groups).toHaveLength(expectedPages * 100);
+  });
+});
+
 describe('importación del módulo', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
