@@ -3,6 +3,7 @@ import {
   formatDuration,
   formatLifeSpan,
   formatReleaseDate,
+  formatReleaseYear,
   formatTrackCount,
 } from '@/utils/format.js';
 
@@ -77,5 +78,30 @@ describe('formatLifeSpan', () => {
   it('respeta el guion largo (en dash) entre años distintos', () => {
     expect(formatLifeSpan({ begin: '1970', end: '2010', ended: true })).toContain('–');
     expect(formatLifeSpan({ begin: '1970', end: '2010', ended: true })).not.toContain(' - ');
+  });
+});
+
+describe('formatReleaseYear', () => {
+  it.each([
+    ['fecha completa', '1997-05-21', '1997'],
+    ['año y mes', '1997-05', '1997'],
+    ['solo año', '1997', '1997'],
+    ['espacios alrededor', ' 1997 ', '1997'],
+  ])('extrae el año de %s', (_caso, value, expected) => {
+    expect(formatReleaseYear(value)).toBe(expected);
+  });
+
+  it.each([
+    ['cinco dígitos', '19975'],
+    ['guion colgante', '1997-'],
+    ['mes de un dígito', '1997-5'],
+    ['texto no numérico', 'ca. 1985'],
+    ['cadena vacía', ''],
+    ['solo espacios', '   '],
+    ['null', null],
+    ['undefined', undefined],
+    ['número', 1997],
+  ])('devuelve "Año desconocido" con %s', (_caso, value) => {
+    expect(formatReleaseYear(value)).toBe('Año desconocido');
   });
 });

@@ -89,3 +89,18 @@ export function formatLifeSpan(lifeSpan) {
   const to = end ?? (lifeSpan?.ended ? '?' : 'presente');
   return from === to ? from : `${from}–${to}`;
 }
+
+/**
+ * Año de una fecha ISO parcial (`YYYY`, `YYYY-MM` o `YYYY-MM-DD`) para tarjetas.
+ *
+ * Solo acepta esas tres formas exactas (con `trim` previo): `'19975'`, `'1997-'`
+ * o `'ca. 1985'` no son fechas parciales válidas → `'Año desconocido'`.
+ *
+ * @param {string | null | undefined} value
+ * @returns {string} p. ej. `'1997'`, o `'Año desconocido'` si falta o no es válida
+ */
+export function formatReleaseYear(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  const match = /^(\d{4})(?:-\d{2}(?:-\d{2})?)?$/.exec(text);
+  return match ? match[1] : 'Año desconocido';
+}
