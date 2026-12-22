@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { formatDuration, formatReleaseDate, formatTrackCount } from '@/utils/format.js';
+import {
+  formatDuration,
+  formatLifeSpan,
+  formatReleaseDate,
+  formatTrackCount,
+} from '@/utils/format.js';
 
 describe('formatReleaseDate', () => {
   it('formatea fechas con año, mes y día', () => {
@@ -36,5 +41,41 @@ describe('formatTrackCount', () => {
   it('usa singular y plural correctamente', () => {
     expect(formatTrackCount(1)).toBe('1 pista');
     expect(formatTrackCount(12)).toBe('12 pistas');
+  });
+});
+
+describe('formatLifeSpan', () => {
+  it.each([
+    ['activo sin fin', { begin: '1985', end: null, ended: false }, '1985–presente'],
+    ['con inicio y fin', { begin: '1970', end: '2010', ended: true }, '1970–2010'],
+    ['terminado sin año de fin', { begin: '1985', end: null, ended: true }, '1985–?'],
+    ['sin inicio pero con fin', { begin: null, end: '2010', ended: true }, '?–2010'],
+    ['mismo año', { begin: '2020', end: '2020', ended: true }, '2020'],
+    [
+      'mismo año con fechas completas distintas',
+      { begin: '2020-01-15', end: '2020-11-20', ended: true },
+      '2020',
+    ],
+    ['fecha completa sin fin', { begin: '1985-06-12', end: null, ended: false }, '1985–presente'],
+    [
+      'fechas parciales con meses',
+      { begin: '1985-06', end: '1990-03-01', ended: true },
+      '1985–1990',
+    ],
+    ['espacios alrededor', { begin: ' 1985 ', end: null, ended: false }, '1985–presente'],
+    ['sin años', { begin: null, end: null, ended: false }, ''],
+    ['año vacío', { begin: '', end: '   ', ended: false }, ''],
+  ])('%s → %j', (_caso, lifeSpan, expected) => {
+    expect(formatLifeSpan(lifeSpan)).toBe(expected);
+  });
+
+  it('devuelve cadena vacía si lifeSpan es null o undefined', () => {
+    expect(formatLifeSpan(null)).toBe('');
+    expect(formatLifeSpan(undefined)).toBe('');
+  });
+
+  it('respeta el guion largo (en dash) entre años distintos', () => {
+    expect(formatLifeSpan({ begin: '1970', end: '2010', ended: true })).toContain('–');
+    expect(formatLifeSpan({ begin: '1970', end: '2010', ended: true })).not.toContain(' - ');
   });
 });

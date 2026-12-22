@@ -49,3 +49,41 @@ export function formatDuration(totalSeconds) {
 export function formatTrackCount(count) {
   return `${count} ${count === 1 ? 'pista' : 'pistas'}`;
 }
+
+/**
+ * Normaliza una fecha parcial de MusicBrainz (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`) a su
+ * año (`YYYY`). Textos que no empiezan por 4 dígitos se devuelven tal cual; los valores
+ * que no son texto o quedan vacíos se convierten en `null`.
+ *
+ * @param {unknown} value
+ * @returns {string | null}
+ */
+function toYear(value) {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  if (text === '') return null;
+  return /^\d{4}/.test(text) ? text.slice(0, 4) : text;
+}
+
+/**
+ * Formatea los años de actividad de un artista (`lifeSpan` de `Artist`).
+ *
+ * - Normaliza fechas parciales a año: `'1985-06-12'` → `'1985'`.
+ * - `begin` sin `end` y `ended: false` → `'1985–presente'`.
+ * - `ended: true` sin `end` → `'1985–?'` (fin desconocido); sin `begin` → `'?–2010'`.
+ * - Si inicio y fin coinciden en el mismo año (aunque las fechas completas difieran)
+ *   → un solo año: `'2020'`.
+ * - Sin `begin` ni `end` → `''`.
+ *
+ * @param {{ begin?: string | null, end?: string | null, ended?: boolean } | null | undefined} lifeSpan
+ * @returns {string} p. ej. `1985–presente`; `''` si no hay datos
+ */
+export function formatLifeSpan(lifeSpan) {
+  const begin = toYear(lifeSpan?.begin);
+  const end = toYear(lifeSpan?.end);
+  if (!begin && !end) return '';
+
+  const from = begin ?? '?';
+  const to = end ?? (lifeSpan?.ended ? '?' : 'presente');
+  return from === to ? from : `${from}–${to}`;
+}
