@@ -2,7 +2,7 @@
 
 Aplicación web que busca un artista y muestra **toda su discografía**: álbumes de estudio, EP, sencillos, discos en vivo y recopilaciones, con portadas, fecha de lanzamiento y tracklist.
 
-> **Estado:** Fase 2 (buscador) completada: búsqueda de artistas con debounce, lista de candidatos con avatar/monograma, estados de carga/vacío/error con reintento, cancelación de peticiones y navegación a `#/artist/<mbid>`. Lo siguiente es la Fase 3 (vista de artista con su discografía); ver [roadmap](#roadmap).
+> **Estado:** Fase 3 (vista de artista) en progreso: listos el cliente (`getArtist`, `getReleaseGroups`), `mapReleaseGroup` y `catalog.getArtistDiscography`; faltan los componentes de la vista, sus estilos y `artist-view`. La Fase 2 (buscador) ya funciona de punta a punta ([roadmap](#roadmap)).
 
 ## Stack
 

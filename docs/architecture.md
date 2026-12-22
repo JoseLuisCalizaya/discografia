@@ -129,7 +129,7 @@ Cada vista debe cubrir: **cargando** (`loading-state`), **vacío** (`empty-state
 - Vitest en entorno `node` por defecto; los tests viven en `tests/unit/` replicando la ruta de `src/`.
 - Se prueban primero las piezas puras y la infraestructura: `domain/release-group`, `lib/http` (con `fetch` simulado), `lib/rate-limiter`, `lib/cache`, `utils/format` y `app/router`.
 - El alias `@/` funciona también en los tests (configurado en `vite.config.js`).
-- **Tests de componentes (DOM):** el archivo empieza con `// @vitest-environment jsdom` (jsdom es devDependency) y vive en `tests/unit/components/`. ESLint expone globals de Node y de navegador para todos los tests.
+- **Tests de componentes y vistas (DOM):** el archivo empieza con `// @vitest-environment jsdom` (jsdom es devDependency) y vive en `tests/unit/components/` o `tests/unit/views/` (p. ej. `home-view.test.js`). ESLint expone globals de Node y de navegador para todos los tests.
 
 ## 8. Decisiones registradas
 
