@@ -1,13 +1,60 @@
 /*
  * Estilos de álbum (Fases 3 y 4 del roadmap).
- * Componentes: album-card, album-detail, track-list.
- * Clases previstas: .album-card, .album-card__cover, .album-detail, .track-list.
- *
- * Rejilla de tarjetas responsive de referencia:
- *
- *   .album-grid {
- *     display: grid;
- *     gap: var(--space-4);
- *     grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
- *   }
+ * Implementado: album-card (Fase 3). Pendientes: album-detail y track-list (Fase 4).
+ * Solo tokens de `tokens.css` para color, espaciado, radios y transiciones; los
+ * valores estructurales (tamaños de fuente en rem, bordes de 1px) van literales.
+ * El modo oscuro sale gratis al usar los tokens de color.
  */
+
+/* ---------- album-card ---------- */
+
+.album-card {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.album-card__cover-wrap {
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.album-card__cover {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.album-card__placeholder {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  color: var(--color-text-muted);
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.album-card__body {
+  display: grid;
+  gap: 2px;
+}
+
+.album-card__title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  transition: color var(--transition-fast);
+}
+
+.album-card__year {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.album-card:hover .album-card__title,
+.album-card:active .album-card__title {
+  color: var(--color-primary);
+}
