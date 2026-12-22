@@ -2,7 +2,7 @@
 
 Aplicación web que busca un artista y muestra **toda su discografía**: álbumes de estudio, EP, sencillos, discos en vivo y recopilaciones, con portadas, fecha de lanzamiento y tracklist.
 
-> **Estado:** Fase 3 (vista de artista) en progreso: listos el cliente (`getArtist`, `getReleaseGroups`), `mapReleaseGroup` y `catalog.getArtistDiscography`; faltan los componentes de la vista, sus estilos y `artist-view`. La Fase 2 (buscador) ya funciona de punta a punta ([roadmap](#roadmap)).
+> **Estado:** Fase 3 (vista de artista) en progreso: listos el cliente MusicBrainz, los mappers, `catalog.getArtistDiscography`, los componentes (`artist-header`, `album-filters`, `album-grid`, `album-card`) y sus estilos; falta conectar la vista `artist-view`. La Fase 2 (buscador) ya funciona de punta a punta ([roadmap](#roadmap)).
 
 ## Stack
 
@@ -72,13 +72,13 @@ proyect/
 │   │   ├── album/                #   album-card, album-detail, track-list
 │   │   └── ui/                   #   loading-state, empty-state, error-message
 │   ├── services/                 # Única capa que habla con APIs externas
-│   │   ├── catalog.js            #   Fachada para las vistas (hoy: searchArtists)
+│   │   ├── catalog.js            #   Fachada para las vistas (searchArtists, getArtistDiscography)
 │   │   ├── musicbrainz/          #   client (peticiones + caché + rate limit) + mappers (respuesta → dominio)
 │   │   ├── itunes/               #   client + mappers (previews y portadas)
 │   │   └── coverart/             #   URLs de portadas del Cover Art Archive
 │   ├── domain/                   # Lógica de negocio pura y testeable (sin DOM ni fetch)
 │   │   ├── models.js             #   Typedefs de dominio (Artist, ReleaseGroup, …)
-│   │   ├── release-group.js      #   Agrupar y ordenar la discografía (modelos ya normalizados)
+│   │   ├── release-group.js      #   Agrupar, ordenar y resumir la discografía (modelos ya normalizados)
 │   │   └── errors.js             #   AppError, ApiError, NotFoundError
 │   ├── lib/                      # Infraestructura reutilizable y agnóstica del dominio
 │   │   ├── http.js               #   fetch con reintentos, Retry-After y cancelación (AbortSignal)
@@ -88,6 +88,7 @@ proyect/
 │   │   ├── storage.js            #   localStorage seguro (JSON + try/catch)
 │   │   └── dom.js                #   Helper `el()` para crear DOM sin innerHTML
 │   ├── utils/
+│   │   ├── artist-format.js      # Formateo de tipo, país y metadatos de artista
 │   │   └── format.js             # Formateo de fechas, duraciones y contadores
 │   └── styles/
 │       ├── main.css              # Importa el resto de hojas de estilo
@@ -102,6 +103,8 @@ proyect/
 │       ├── services/             #   client, mappers y fachada catalog (unitarios + integración)
 │       ├── components/ui/        #   loading-state, empty-state, error-message (jsdom)
 │       ├── components/search/    #   search-bar, artist-results (jsdom)
+│       ├── components/artist/    #   artist-header, album-filters, album-grid (jsdom)
+│       ├── components/album/     #   album-card (jsdom)
 │       └── views/                #   home-view: estados, carreras y cancelación (jsdom)
 ├── .editorconfig
 ├── .env.example                  # Variables VITE_* documentadas
