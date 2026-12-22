@@ -439,3 +439,93 @@ describe('mapReleaseGroup › fixture', () => {
     expect(mapped.coverUrl).toBe('https://coverartarchive.org/release-group/abc%2Fdef/front-500');
   });
 });
+
+describe('mapReleaseGroup › robustez', () => {
+  const ERROR_MESSAGE = 'mapReleaseGroup: se esperaba un objeto de release group de MusicBrainz';
+
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['un string', 'texto'],
+    ['un número', 42],
+    ['un array', []],
+  ])('lanza TypeError con %s', (_caso, input) => {
+    expect(() => mapReleaseGroup(input)).toThrow(TypeError);
+    expect(() => mapReleaseGroup(input)).toThrow(ERROR_MESSAGE);
+  });
+
+  it('un objeto vacío produce el ReleaseGroup de fallback con 5 claves', () => {
+    const mapped = mapReleaseGroup({});
+
+    expect(mapped).toStrictEqual({
+      mbid: '',
+      title: 'Sin título',
+      firstReleaseDate: null,
+      category: 'other',
+      coverUrl: '',
+    });
+    expect(Object.keys(mapped).sort()).toStrictEqual([
+      'category',
+      'coverUrl',
+      'firstReleaseDate',
+      'mbid',
+      'title',
+    ]);
+  });
+
+  it.each([
+    ['con espacios', '  OK Computer  ', 'OK Computer'],
+    ['vacío', '', 'Sin título'],
+    ['solo con espacios', '   ', 'Sin título'],
+    ['ausente', undefined, 'Sin título'],
+  ])('normaliza el título (%s)', (_caso, title, expected) => {
+    const raw = { id: 'mbid-1', 'primary-type': 'Album' };
+    if (title !== undefined) raw.title = title;
+
+    expect(mapReleaseGroup(raw).title).toBe(expected);
+  });
+
+  it('recorta el id y construye coverUrl con el mbid limpio', () => {
+    const mapped = mapReleaseGroup({
+      id: '  c0a1b2c3-4d5e-4f60-8a7b-000000000001  ',
+      title: 'OK Computer',
+      'primary-type': 'Album',
+    });
+
+    expect(mapped.mbid).toBe('c0a1b2c3-4d5e-4f60-8a7b-000000000001');
+    expect(mapped.coverUrl).toBe(
+      'https://coverartarchive.org/release-group/c0a1b2c3-4d5e-4f60-8a7b-000000000001/front-500',
+    );
+  });
+
+  it('ignora secondary-types si no es un array', () => {
+    const mapped = mapReleaseGroup({ 'primary-type': 'Album', 'secondary-types': 'Live' });
+
+    expect(mapped.category).toBe('studio');
+  });
+
+  it('convierte first-release-date vacío, con espacios o null en null', () => {
+    expect(mapReleaseGroup({ 'first-release-date': '' }).firstReleaseDate).toBeNull();
+    expect(mapReleaseGroup({ 'first-release-date': '   ' }).firstReleaseDate).toBeNull();
+    expect(mapReleaseGroup({ 'first-release-date': null }).firstReleaseDate).toBeNull();
+  });
+
+  it('no muta el objeto raw y devuelve un objeto nuevo en cada llamada', () => {
+    const raw = {
+      id: 'mbid-1',
+      title: 'OK Computer',
+      'primary-type': 'Album',
+      'secondary-types': [],
+      'first-release-date': '1997-05-21',
+      score: 100,
+    };
+    const before = structuredClone(raw);
+
+    const first = mapReleaseGroup(raw);
+    const second = mapReleaseGroup(raw);
+
+    expect(raw).toStrictEqual(before);
+    expect(first).not.toBe(raw);
+    expect(second).not.toBe(first);
+  });
+});
