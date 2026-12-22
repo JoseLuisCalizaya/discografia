@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createMusicBrainzClient } from '@/services/musicbrainz/client.js';
 import { mapArtist, mapReleaseGroup } from '@/services/musicbrainz/mappers.js';
 import artistsResponse from '../../fixtures/musicbrainz-artists.json';
+import releaseGroupsResponse from '../../fixtures/musicbrainz-release-groups.json';
 
 /**
  * Fixture: respuesta de `/artist?query=radiohead&fmt=json` adaptada y recortada
@@ -318,5 +319,123 @@ describe('mapReleaseGroup › clasificación', () => {
     ['primary-type solo con espacios', { 'primary-type': '   ' }, 'other'],
   ])('clasifica %s → %s', (_caso, overrides, expected) => {
     expect(mapReleaseGroup(overrides).category).toBe(expected);
+  });
+});
+
+/** URL de portada esperada para un release group (tamaño 500 de Cover Art Archive). */
+const coverUrlFor = (mbid) => `https://coverartarchive.org/release-group/${mbid}/front-500`;
+
+describe('mapReleaseGroup › fixture', () => {
+  it('el fixture contiene 8 release groups', () => {
+    expect(releaseGroupsResponse['release-groups']).toHaveLength(8);
+  });
+
+  it.each([
+    [
+      0,
+      {
+        mbid: 'c0a1b2c3-4d5e-4f60-8a7b-000000000001',
+        title: 'OK Computer',
+        firstReleaseDate: '1997-05-21',
+        category: 'studio',
+        coverUrl: coverUrlFor('c0a1b2c3-4d5e-4f60-8a7b-000000000001'),
+      },
+    ],
+    [
+      1,
+      {
+        mbid: 'c0a1b2c3-4d5e-4f60-8a7b-000000000002',
+        title: 'Airbag / How Am I Driving?',
+        firstReleaseDate: '1998-04-21',
+        category: 'ep',
+        coverUrl: coverUrlFor('c0a1b2c3-4d5e-4f60-8a7b-000000000002'),
+      },
+    ],
+    [
+      2,
+      {
+        mbid: 'c0a1b2c3-4d5e-4f60-8a7b-000000000003',
+        title: 'Creep',
+        firstReleaseDate: '1992-09-21',
+        category: 'single',
+        coverUrl: coverUrlFor('c0a1b2c3-4d5e-4f60-8a7b-000000000003'),
+      },
+    ],
+    [
+      3,
+      {
+        mbid: 'c0a1b2c3-4d5e-4f60-8a7b-000000000004',
+        title: 'I Might Be Wrong: Live Recordings',
+        firstReleaseDate: '2001-11-12',
+        category: 'live',
+        coverUrl: coverUrlFor('c0a1b2c3-4d5e-4f60-8a7b-000000000004'),
+      },
+    ],
+    [
+      4,
+      {
+        mbid: 'c0a1b2c3-4d5e-4f60-8a7b-000000000005',
+        title: 'Radiohead Box Set',
+        firstReleaseDate: '2007-12-10',
+        category: 'compilation',
+        coverUrl: coverUrlFor('c0a1b2c3-4d5e-4f60-8a7b-000000000005'),
+      },
+    ],
+    [
+      5,
+      {
+        mbid: 'c0a1b2c3-4d5e-4f60-8a7b-000000000006',
+        title: 'Live Compilation',
+        firstReleaseDate: '2000',
+        category: 'live',
+        coverUrl: coverUrlFor('c0a1b2c3-4d5e-4f60-8a7b-000000000006'),
+      },
+    ],
+    [
+      6,
+      {
+        mbid: 'c0a1b2c3-4d5e-4f60-8a7b-000000000007',
+        title: 'TKOL RMX 1234567',
+        firstReleaseDate: '2011-09-21',
+        category: 'studio',
+        coverUrl: coverUrlFor('c0a1b2c3-4d5e-4f60-8a7b-000000000007'),
+      },
+    ],
+    [
+      7,
+      {
+        mbid: 'c0a1b2c3-4d5e-4f60-8a7b-000000000008',
+        title: 'From the Basement',
+        firstReleaseDate: null,
+        category: 'other',
+        coverUrl: coverUrlFor('c0a1b2c3-4d5e-4f60-8a7b-000000000008'),
+      },
+    ],
+  ])('mapea la entrada %i del fixture al ReleaseGroup exacto', (index, expected) => {
+    expect(mapReleaseGroup(releaseGroupsResponse['release-groups'][index])).toStrictEqual(expected);
+  });
+
+  it('devuelve exactamente las claves del modelo ReleaseGroup y descarta los campos extra de la API', () => {
+    const RELEASE_GROUP_KEYS = ['category', 'coverUrl', 'firstReleaseDate', 'mbid', 'title'];
+
+    for (const raw of releaseGroupsResponse['release-groups']) {
+      expect(Object.keys(mapReleaseGroup(raw)).sort()).toStrictEqual(RELEASE_GROUP_KEYS);
+    }
+
+    const mapped = mapReleaseGroup(releaseGroupsResponse['release-groups'][0]);
+    expect(mapped).not.toHaveProperty('score');
+    expect(mapped).not.toHaveProperty('primary-type-id');
+    expect(mapped).not.toHaveProperty('disambiguation');
+    expect(mapped).not.toHaveProperty('artist-credit');
+    expect(mapped).not.toHaveProperty('tags');
+    expect(mapped).not.toHaveProperty('primary-type');
+    expect(mapped).not.toHaveProperty('secondary-types');
+    expect(mapped).not.toHaveProperty('first-release-date');
+  });
+
+  it('construye coverUrl con getCoverUrl(mbid, 500) y codifica el MBID', () => {
+    const mapped = mapReleaseGroup({ id: 'abc/def', title: 'Raro', 'primary-type': 'Album' });
+
+    expect(mapped.coverUrl).toBe('https://coverartarchive.org/release-group/abc%2Fdef/front-500');
   });
 });
