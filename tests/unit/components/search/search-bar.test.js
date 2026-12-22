@@ -131,3 +131,72 @@ describe('renderSearchBar › debounce, mínimo 2 caracteres, trim y onReset', (
     expect(() => typeIn(withoutReset, 'a')).not.toThrow();
   });
 });
+
+describe('renderSearchBar › envío inmediato (submit)', () => {
+  /** Dispara el envío del formulario como harían Enter o el botón «Buscar». */
+  const submit = (form) => {
+    const event = new Event('submit', { bubbles: true, cancelable: true });
+    form.dispatchEvent(event);
+    return event;
+  };
+
+  it('envía al momento sin esperar al debounce y no duplica la búsqueda', () => {
+    vi.useFakeTimers();
+    const onSearch = vi.fn();
+    const form = renderSearchBar({ onSearch });
+
+    typeIn(inputOf(form), 'Portishead'); // deja un debounce pendiente
+    submit(form);
+
+    expect(onSearch).toHaveBeenCalledTimes(1);
+    expect(onSearch).toHaveBeenCalledWith('Portishead');
+
+    vi.advanceTimersByTime(DEBOUNCE_MS);
+    expect(onSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('con término corto o vacío no busca, evita el envío y no repite onReset', () => {
+    vi.useFakeTimers();
+    const onSearch = vi.fn();
+    const onReset = vi.fn();
+    const form = renderSearchBar({ onSearch, onReset });
+    const input = inputOf(form);
+
+    typeIn(input, ' a '); // < 2 caracteres tras trim → onReset (1)
+    const shortEvent = submit(form);
+    expect(shortEvent.defaultPrevented).toBe(true);
+    expect(onSearch).not.toHaveBeenCalled();
+
+    typeIn(input, ''); // vuelve a bajar de 2 → onReset (2)
+    const emptyEvent = submit(form);
+    expect(emptyEvent.defaultPrevented).toBe(true);
+    expect(onSearch).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(DEBOUNCE_MS);
+    expect(onSearch).not.toHaveBeenCalled();
+    expect(onReset).toHaveBeenCalledTimes(2); // solo los dos `input`, no los submit
+  });
+
+  it('reenvía el mismo término si se solicita otra vez y aplica trim en submit', () => {
+    vi.useFakeTimers();
+    const onSearch = vi.fn();
+    const form = renderSearchBar({ onSearch });
+    const input = inputOf(form);
+
+    typeIn(input, 'Radiohead');
+    submit(form);
+    submit(form);
+
+    expect(onSearch).toHaveBeenCalledTimes(2);
+    expect(onSearch).toHaveBeenNthCalledWith(1, 'Radiohead');
+    expect(onSearch).toHaveBeenNthCalledWith(2, 'Radiohead');
+
+    // trim también en submit, incluso sin evento `input` (valor cambiado y envío directo).
+    input.value = '  Portishead  ';
+    submit(form);
+    expect(onSearch).toHaveBeenLastCalledWith('Portishead');
+
+    vi.advanceTimersByTime(DEBOUNCE_MS);
+    expect(onSearch).toHaveBeenCalledTimes(3);
+  });
+});
