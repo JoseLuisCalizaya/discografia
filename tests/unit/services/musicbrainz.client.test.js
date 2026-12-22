@@ -293,6 +293,92 @@ describe('searchArtists', () => {
   });
 });
 
+describe('getArtist', () => {
+  const RAW_ARTIST = {
+    id: 'mbid-1',
+    name: 'Radiohead',
+    type: 'Group',
+    country: 'GB',
+    disambiguation: '',
+    'life-span': { begin: '1985', ended: null },
+  };
+
+  it('llama a /artist/<mbid>?fmt=json y devuelve el artista crudo', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(RAW_ARTIST));
+    const { client } = createTestClient({ fetchImpl });
+
+    const artist = await client.getArtist('mbid-1');
+
+    expect(artist).toStrictEqual(RAW_ARTIST);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const calledUrl = new URL(fetchImpl.mock.calls[0][0]);
+    expect(calledUrl.origin + calledUrl.pathname).toBe(
+      'https://musicbrainz.org/ws/2/artist/mbid-1',
+    );
+    expect([...calledUrl.searchParams.keys()]).toStrictEqual(['fmt']);
+    expect(calledUrl.searchParams.get('fmt')).toBe('json');
+    expect(fetchImpl.mock.calls[0][1]).toEqual({
+      headers: { Accept: 'application/json' },
+      signal: undefined,
+    });
+  });
+
+  it('recorta el MBID y lo codifica en la ruta', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(RAW_ARTIST));
+    const { client } = createTestClient({ fetchImpl });
+
+    await client.getArtist('  mbid/con espacio  ');
+
+    const calledUrl = new URL(fetchImpl.mock.calls[0][0]);
+    expect(calledUrl.pathname).toBe('/ws/2/artist/mbid%2Fcon%20espacio');
+    expect(calledUrl.searchParams.get('fmt')).toBe('json');
+  });
+
+  it('reutiliza la caché en llamadas repetidas al mismo artista', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(RAW_ARTIST));
+    const { client } = createTestClient({ fetchImpl });
+
+    const first = await client.getArtist('mbid-1');
+    const second = await client.getArtist('mbid-1');
+
+    expect(first).toStrictEqual(RAW_ARTIST);
+    expect(second).toStrictEqual(RAW_ARTIST);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('propaga un 404 como ApiError sin reintentar y sin cachearlo', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({}, { status: 404 }))
+      .mockResolvedValueOnce(jsonResponse(RAW_ARTIST));
+    const { client } = createTestClient({ fetchImpl });
+
+    await expect(client.getArtist('mbid-1')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 404,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    await expect(client.getArtist('mbid-1')).resolves.toStrictEqual(RAW_ARTIST);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['vacío', ''],
+    ['solo espacios', '   '],
+    ['null', null],
+    ['undefined', undefined],
+  ])('rechaza con TypeError y mensaje propio si el MBID es %s', async (_caso, mbid) => {
+    const fetchImpl = vi.fn();
+    const { client, limiter } = createTestClient({ fetchImpl });
+
+    await expect(client.getArtist(mbid)).rejects.toThrow(TypeError);
+    await expect(client.getArtist(mbid)).rejects.toThrow('getArtist: se esperaba un MBID no vacío');
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(limiter.schedule).not.toHaveBeenCalled();
+  });
+});
+
 describe('importación del módulo', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
