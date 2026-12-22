@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createMusicBrainzClient } from '@/services/musicbrainz/client.js';
-import { mapArtist } from '@/services/musicbrainz/mappers.js';
+import { mapArtist, mapReleaseGroup } from '@/services/musicbrainz/mappers.js';
 import artistsResponse from '../../fixtures/musicbrainz-artists.json';
 
 /**
@@ -273,5 +273,50 @@ describe('mapArtist › integración con searchArtists', () => {
     }
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(fetchImpl.mock.calls[0][0]).toContain('/artist?');
+  });
+});
+
+describe('mapReleaseGroup › clasificación', () => {
+  it.each([
+    ['un álbum primario', { 'primary-type': 'Album' }, 'studio'],
+    ['un EP primario', { 'primary-type': 'EP' }, 'ep'],
+    ['un single primario', { 'primary-type': 'Single' }, 'single'],
+    [
+      'un álbum con secundario Live',
+      { 'primary-type': 'Album', 'secondary-types': ['Live'] },
+      'live',
+    ],
+    [
+      'un álbum con secundario Compilation',
+      { 'primary-type': 'Album', 'secondary-types': ['Compilation'] },
+      'compilation',
+    ],
+    [
+      'Live y Compilation a la vez (gana Live)',
+      { 'primary-type': 'Album', 'secondary-types': ['Compilation', 'Live'] },
+      'live',
+    ],
+    [
+      'secundarios distintos de Live/Compilation (se ignoran)',
+      { 'primary-type': 'Album', 'secondary-types': ['Remix', 'Soundtrack'] },
+      'studio',
+    ],
+    ['un tipo primario desconocido (Broadcast)', { 'primary-type': 'Broadcast' }, 'other'],
+    ['sin primary-type', {}, 'other'],
+    [
+      'mayúsculas y minúsculas indiferentes',
+      { 'primary-type': 'album', 'secondary-types': ['LIVE'] },
+      'live',
+    ],
+    ['secondary-types null', { 'primary-type': 'Album', 'secondary-types': null }, 'studio'],
+    [
+      'espacios alrededor de los tipos',
+      { 'primary-type': ' Album ', 'secondary-types': [' Live '] },
+      'live',
+    ],
+    ['espacios alrededor de EP', { 'primary-type': '  EP  ' }, 'ep'],
+    ['primary-type solo con espacios', { 'primary-type': '   ' }, 'other'],
+  ])('clasifica %s → %s', (_caso, overrides, expected) => {
+    expect(mapReleaseGroup(overrides).category).toBe(expected);
   });
 });
