@@ -1,3 +1,5 @@
+/** @typedef {Node | string | number | null | undefined | false} DomChild */
+
 /**
  * Crea un elemento del DOM de forma segura.
  *
@@ -7,7 +9,7 @@
  *
  * @param {string} tag
  * @param {Record<string, unknown>} [attrs]
- * @param {Array<Node | string | number | null | undefined | false>} [children]
+ * @param {DomChild | DomChild[]} [children] Un hijo o un array de hijos (puede anidarse).
  * @returns {HTMLElement}
  */
 export function el(tag, attrs = {}, children = []) {
@@ -18,7 +20,7 @@ export function el(tag, attrs = {}, children = []) {
     if (key === 'text') {
       node.textContent = String(value);
     } else if (key.startsWith('on') && typeof value === 'function') {
-      node.addEventListener(key.slice(2).toLowerCase(), value);
+      node.addEventListener(key.slice(2).toLowerCase(), /** @type {EventListener} */ (value));
     } else if (value === true) {
       node.setAttribute(key, '');
     } else {
@@ -26,7 +28,7 @@ export function el(tag, attrs = {}, children = []) {
     }
   }
 
-  for (const child of [children].flat(Infinity)) {
+  for (const child of /** @type {DomChild[]} */ ([children].flat(Infinity))) {
     if (child === null || child === undefined || child === false) continue;
     node.append(child instanceof Node ? child : document.createTextNode(String(child)));
   }

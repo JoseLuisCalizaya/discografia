@@ -11,6 +11,10 @@ export function debounce(fn, waitMs = 350) {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timeoutId;
 
+  /**
+   * @this {any}
+   * @param {...any} args
+   */
   const debounced = function (...args) {
     clearTimeout(timeoutId);
     timeoutId = setTimeout(() => fn.apply(this, args), waitMs);
