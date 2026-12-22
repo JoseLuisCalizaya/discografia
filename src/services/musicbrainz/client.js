@@ -45,9 +45,28 @@ function clampLimit(limit, fallback = 10, min = 1, max = 100) {
 }
 
 /**
+ * Normaliza y valida un MBID para usarlo en una ruta.
+ *
+ * Solo se comprueba que no esté vacío: no se valida formato UUID a propósito.
+ * Un ID con formato raro o inexistente lo rechaza la propia API con 404
+ * (`ApiError`), y los tests pueden seguir usando ids cortos y legibles.
+ *
+ * @param {unknown} mbid
+ * @param {string} method Nombre del método, para el mensaje de error.
+ * @returns {string}
+ * @throws {TypeError} si el MBID está vacío o solo tiene espacios.
+ */
+function requireMbid(mbid, method) {
+  const id = String(mbid ?? '').trim();
+  if (id === '') throw new TypeError(`${method}: se esperaba un MBID no vacío`);
+  return id;
+}
+
+/**
  * @typedef {object} MusicBrainzClient
  * @property {(path: string, params?: Record<string, string | number>, options?: { signal?: AbortSignal }) => Promise<any>} get
  * @property {(query: string, options?: { limit?: number, signal?: AbortSignal }) => Promise<any[]>} searchArtists
+ * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<any>} getArtist
  */
 
 /**
@@ -127,7 +146,26 @@ export function createMusicBrainzClient({
     return Array.isArray(body?.artists) ? body.artists : [];
   }
 
-  return { get, searchArtists };
+  /**
+   * Detalle de un artista: `GET /artist/<mbid>?fmt=json`.
+   *
+   * - Recorta el MBID y lo codifica en la ruta; si queda vacío rechaza con
+   *   `TypeError` sin tocar la red (ver `requireMbid`).
+   * - Devuelve el artista crudo de MusicBrainz; la normalización a `Artist` es
+   *   responsabilidad de `./mappers.js` (`mapArtist`).
+   * - Pasa por `get()`: caché por URL, rate limiting y reintentos. Un `404` llega
+   *   como `ApiError` con `status: 404` (no se reintenta ni se cachea).
+   *
+   * @param {string} mbid MBID del artista.
+   * @param {{ signal?: AbortSignal }} [options]
+   * @returns {Promise<any>} artista crudo de MusicBrainz
+   */
+  async function getArtist(mbid, { signal } = {}) {
+    const id = requireMbid(mbid, 'getArtist');
+    return get(`/artist/${encodeURIComponent(id)}`, {}, { signal });
+  }
+
+  return { get, searchArtists, getArtist };
 }
 
 /** Instancia compartida por la aplicación (la usará `services/catalog.js`). */
