@@ -84,3 +84,43 @@ export function groupByCategory(groups) {
     }))
     .filter((section) => section.items.length > 0);
 }
+
+/**
+ * Singular/plural por categoría para el resumen de cabecera.
+ * @type {Readonly<Record<AlbumCategory, readonly [string, string]>>}
+ */
+const SUMMARY_NOUNS = Object.freeze({
+  studio: ['álbum', 'álbumes'],
+  ep: ['EP', 'EP'],
+  single: ['sencillo', 'sencillos'],
+  live: ['en vivo', 'en vivo'],
+  compilation: ['recopilación', 'recopilaciones'],
+  other: ['otro', 'otros'],
+});
+
+/**
+ * Resumen textual de la discografía a partir de las secciones de `groupByCategory`.
+ *
+ * - Respeta el orden recibido y omite secciones vacías o con clave desconocida.
+ * - Pluraliza cada categoría según su número de elementos (los `EP` no cambian).
+ * - Tolera `null`/`undefined`/no-array y secciones mal formadas, y devuelve `''`
+ *   si no hay nada que contar.
+ *
+ * @param {Array<{ key: AlbumCategory, items?: unknown[] }> | null | undefined} [sections]
+ * @returns {string} p. ej. `2 álbumes · 1 EP · 3 sencillos`; `''` si no hay secciones con items
+ */
+export function summarizeSections(sections = []) {
+  return (Array.isArray(sections) ? sections : [])
+    .filter(
+      (section) =>
+        Object.hasOwn(SUMMARY_NOUNS, section?.key) &&
+        Array.isArray(section.items) &&
+        section.items.length > 0,
+    )
+    .map((section) => {
+      const [one, many] = SUMMARY_NOUNS[section.key];
+      const count = section.items?.length ?? 0;
+      return `${count} ${count === 1 ? one : many}`;
+    })
+    .join(' · ');
+}

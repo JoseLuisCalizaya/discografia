@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ALBUM_CATEGORIES, groupByCategory, sortByReleaseDate } from '@/domain/release-group.js';
+import {
+  ALBUM_CATEGORIES,
+  groupByCategory,
+  sortByReleaseDate,
+  summarizeSections,
+} from '@/domain/release-group.js';
 
 /** Release group ya normalizado (forma de dominio); `overrides` añade o sustituye campos. */
 const group = (overrides = {}) => ({
@@ -136,5 +141,78 @@ describe('groupByCategory', () => {
 
   it('devuelve un array vacío si no hay release groups', () => {
     expect(groupByCategory([])).toStrictEqual([]);
+  });
+});
+
+/** Sección mínima para `summarizeSections`: solo `key` e `items` con la longitud indicada. */
+const section = (key, count) => ({
+  key,
+  items: Array.from({ length: count }, (_, index) => ({ title: `${key} ${index + 1}` })),
+});
+
+describe('summarizeSections', () => {
+  it('resume todas las categorías en el orden recibido', () => {
+    const sections = [
+      section('studio', 2),
+      section('ep', 1),
+      section('single', 3),
+      section('live', 2),
+      section('compilation', 1),
+      section('other', 1),
+    ];
+
+    expect(summarizeSections(sections)).toBe(
+      '2 álbumes · 1 EP · 3 sencillos · 2 en vivo · 1 recopilación · 1 otro',
+    );
+  });
+
+  it.each([
+    ['1 álbum', 'studio', 1],
+    ['2 álbumes', 'studio', 2],
+    ['1 EP', 'ep', 1],
+    ['2 EP', 'ep', 2],
+    ['1 sencillo', 'single', 1],
+    ['2 sencillos', 'single', 2],
+    ['1 en vivo', 'live', 1],
+    ['2 en vivo', 'live', 2],
+    ['1 recopilación', 'compilation', 1],
+    ['2 recopilaciones', 'compilation', 2],
+    ['1 otro', 'other', 1],
+    ['3 otros', 'other', 3],
+  ])('pluraliza %s', (expected, key, count) => {
+    expect(summarizeSections([section(key, count)])).toBe(expected);
+  });
+
+  it('omite secciones vacías y claves desconocidas', () => {
+    const sections = [
+      section('studio', 1),
+      section('ep', 0),
+      section('inventada', 2),
+      section('single', 2),
+    ];
+
+    expect(summarizeSections(sections)).toBe('1 álbum · 2 sencillos');
+  });
+
+  it.each([
+    ['array vacío', []],
+    ['sin argumento', undefined],
+    ['null', null],
+    ['no-array', 'no-array'],
+  ])('devuelve cadena vacía con %s', (_caso, sections) => {
+    expect(summarizeSections(sections)).toBe('');
+  });
+
+  it('tolera secciones mal formadas o con items que no son array', () => {
+    const sections = [
+      null,
+      {},
+      { key: 'studio' },
+      { key: 'studio', items: null },
+      { key: 'studio', items: 'abc' },
+      section('single', 1),
+    ];
+
+    expect(summarizeSections(sections)).toBe('1 sencillo');
   });
 });
