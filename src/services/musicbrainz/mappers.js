@@ -1,3 +1,5 @@
+import { getCoverUrl } from '@/services/coverart/client.js';
+
 /**
  * Mappers de MusicBrainz: respuesta cruda de la API → modelos de dominio.
  *
@@ -6,15 +8,17 @@
  * `artist-credit`, `life-span`, …). Todo eso se traduce aquí.
  *
  * Implementados:
- *  - mapArtist(raw) → Artist (Paso 2)
+ *  - mapArtist(raw)       → Artist (Paso 2)
+ *  - mapReleaseGroup(raw) → ReleaseGroup (Paso 9)
  *
- * Pendientes (fases 3–4):
- *  - mapReleaseGroup(raw) → ReleaseGroup
+ * Pendiente (fase 4):
  *  - mapRelease(raw)      → AlbumDetail + Track[]
  */
 
 /** @typedef {import('@/domain/models.js').Artist} Artist */
 /** @typedef {import('@/domain/models.js').ArtistLifeSpan} ArtistLifeSpan */
+/** @typedef {import('@/domain/models.js').ReleaseGroup} ReleaseGroup */
+/** @typedef {import('@/domain/release-group.js').AlbumCategory} AlbumCategory */
 
 /**
  * Devuelve el texto recortado, o `null` si falta, no es una cadena o queda vacío.
@@ -79,5 +83,77 @@ export function mapArtist(raw) {
     disambiguation: toNullableText(raw.disambiguation),
     lifeSpan: toLifeSpan(raw['life-span']),
     imageUrl: null,
+  };
+}
+
+/**
+ * Clasifica un release group crudo de MusicBrainz en una categoría de la interfaz.
+ *
+ * (Movida desde `domain/release-group.js` en el Paso 9: depende del vocabulario de
+ * MusicBrainz y por eso pertenece a los mappers.)
+ *
+ * Prioridad: los tipos secundarios `Live` y `Compilation` mandan sobre el primario
+ * (un álbum en vivo va a «En vivo», no a «Álbumes de estudio»). Sin distinguir
+ * mayúsculas/minúsculas ni espacios alrededor; un `secondary-types` ausente o
+ * no-array se trata como `[]`.
+ *
+ * @param {{ 'primary-type'?: string | null, 'secondary-types'?: unknown[] | null } | null | undefined} raw
+ * @returns {AlbumCategory}
+ */
+function classifyReleaseGroup(raw) {
+  const secondary = new Set(
+    (Array.isArray(raw?.['secondary-types']) ? raw['secondary-types'] : []).map((type) =>
+      String(type).trim().toLowerCase(),
+    ),
+  );
+
+  if (secondary.has('live')) return 'live';
+  if (secondary.has('compilation')) return 'compilation';
+
+  switch (
+    String(raw?.['primary-type'] ?? '')
+      .trim()
+      .toLowerCase()
+  ) {
+    case 'album':
+      return 'studio';
+    case 'ep':
+      return 'ep';
+    case 'single':
+      return 'single';
+    default:
+      return 'other';
+  }
+}
+
+/**
+ * Convierte un release group crudo de MusicBrainz en `ReleaseGroup`.
+ *
+ * Normalizaciones:
+ *  - `id` → `mbid` (texto recortado; `''` si falta).
+ *  - `title`: recortado; si falta o queda vacío → `'Sin título'`.
+ *  - `first-release-date` → `firstReleaseDate` (fecha ISO parcial o `null` si falta/está vacía).
+ *  - `category` vía `classifyReleaseGroup`.
+ *  - `coverUrl`: `getCoverUrl(mbid, 500)`; `''` si el crudo no trae `id` (no se construye
+ *    una URL inválida; la tarjeta mostrará el placeholder).
+ *  - El resto de campos de la API (`score`, `tags`, `artist-credit`, `primary-type-id`,
+ *    `disambiguation`, …) se descartan: no se hace *spread* de `raw`.
+ *
+ * @param {Record<string, any>} raw
+ * @returns {ReleaseGroup}
+ * @throws {TypeError} si `raw` no es un objeto (o es un array).
+ */
+export function mapReleaseGroup(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new TypeError('mapReleaseGroup: se esperaba un objeto de release group de MusicBrainz');
+  }
+
+  const mbid = String(raw.id ?? '').trim();
+  return {
+    mbid,
+    title: toNullableText(raw.title) ?? 'Sin título',
+    firstReleaseDate: toNullableText(raw['first-release-date']),
+    category: classifyReleaseGroup(raw),
+    coverUrl: mbid === '' ? '' : getCoverUrl(mbid, 500),
   };
 }
