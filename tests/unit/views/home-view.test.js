@@ -179,3 +179,111 @@ describe('renderHomeView › estados', () => {
     expect(searchArtists).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('renderHomeView › carreras y cancelación', () => {
+  it('una nueva búsqueda aborta la anterior e ignora su respuesta', async () => {
+    vi.useFakeTimers();
+    const first = deferred();
+    const second = deferred();
+    const searchArtists = vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const root = mount(renderHomeView({ catalog: { searchArtists } }));
+
+    typeIn(root, 'radio');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    const firstSignal = searchArtists.mock.calls[0][1].signal;
+    expect(firstSignal.aborted).toBe(false);
+
+    typeIn(root, 'portishead');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+
+    expect(searchArtists).toHaveBeenCalledTimes(2);
+    expect(firstSignal.aborted).toBe(true);
+    expect(resultsOf(root).querySelector('.loading-state')).not.toBeNull();
+
+    // Llega la respuesta vieja: se ignora y sigue el estado de carga.
+    first.resolve([makeArtist({ mbid: 'viejo', name: 'Viejo' })]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resultsOf(root).querySelector('.artist-results')).toBeNull();
+    expect(resultsOf(root).querySelector('.loading-state')).not.toBeNull();
+
+    // Llega la respuesta vigente: se pinta.
+    second.resolve([makeArtist({ mbid: 'nuevo', name: 'Portishead' })]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resultsOf(root).querySelectorAll('.artist-result')).toHaveLength(1);
+    expect(resultsOf(root).querySelector('.artist-result__name').textContent).toBe('Portishead');
+  });
+
+  it('ignora una respuesta obsoleta aunque la fuente ignore el AbortSignal', async () => {
+    vi.useFakeTimers();
+    const first = deferred();
+    const second = deferred();
+    // La fuente ignora el signal: resuelve cuando el test quiere, sin rechazar al abortar.
+    const searchArtists = vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const root = mount(renderHomeView({ catalog: { searchArtists } }));
+
+    typeIn(root, 'radio');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    typeIn(root, 'portishead');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+
+    // La segunda responde primero.
+    second.resolve([makeArtist({ mbid: 'nuevo', name: 'Portishead' })]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resultsOf(root).querySelector('.artist-result__name').textContent).toBe('Portishead');
+
+    // La primera responde tarde: no debe pisar los resultados vigentes.
+    first.resolve([makeArtist({ mbid: 'viejo', name: 'Viejo' })]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resultsOf(root).querySelectorAll('.artist-result')).toHaveLength(1);
+    expect(resultsOf(root).querySelector('.artist-result__name').textContent).toBe('Portishead');
+  });
+
+  it('onReset (input < 2) cancela la petición en curso y limpia los resultados', async () => {
+    vi.useFakeTimers();
+    const pending = deferred();
+    const searchArtists = vi.fn().mockReturnValueOnce(pending.promise);
+    const root = mount(renderHomeView({ catalog: { searchArtists } }));
+
+    typeIn(root, 'radio');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    const { signal } = searchArtists.mock.calls[0][1];
+    expect(resultsOf(root).querySelector('.loading-state')).not.toBeNull();
+
+    typeIn(root, ''); // borra el campo → onReset
+
+    expect(signal.aborted).toBe(true);
+    expect(resultsOf(root).childElementCount).toBe(0);
+
+    // Aunque la promesa antigua resuelva después, no se pinta nada.
+    pending.resolve([makeArtist()]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resultsOf(root).childElementCount).toBe(0);
+    expect(searchArtists).toHaveBeenCalledTimes(1);
+  });
+
+  it('no pinta nada si la vista se desmonta antes de que llegue la respuesta', async () => {
+    vi.useFakeTimers();
+    const pending = deferred();
+    const searchArtists = vi.fn().mockReturnValueOnce(pending.promise);
+    const root = mount(renderHomeView({ catalog: { searchArtists } }));
+
+    typeIn(root, 'radio');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(resultsOf(root).querySelector('.loading-state')).not.toBeNull();
+
+    root.remove(); // simula la navegación a otra ruta
+
+    pending.resolve([makeArtist()]);
+    await vi.advanceTimersByTimeAsync(0);
+
+    // La respuesta se ignoró: la vista desmontada se queda con el loading.
+    expect(resultsOf(root).querySelector('.artist-results')).toBeNull();
+    expect(resultsOf(root).querySelector('.loading-state')).not.toBeNull();
+  });
+});
