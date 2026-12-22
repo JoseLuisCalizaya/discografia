@@ -501,6 +501,155 @@ describe('getReleaseGroups › paginación', () => {
   });
 });
 
+describe('getReleaseGroups › casos límite', () => {
+  it('catálogo vacío: una llamada y []', async () => {
+    const fetchImpl = pagedFetch(0);
+    const { client } = createTestClient({ fetchImpl });
+
+    const groups = await client.getReleaseGroups('mbid-1');
+
+    expect(groups).toStrictEqual([]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(calledParams(fetchImpl)[0]).toMatchObject({ offset: '0', limit: '100' });
+  });
+
+  it.each([
+    ['objeto vacío', {}],
+    ['release-groups null', { 'release-groups': null }],
+  ])('respuesta sin campos útiles (%s) → []', async (_caso, body) => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(body));
+    const { client } = createTestClient({ fetchImpl });
+
+    const groups = await client.getReleaseGroups('mbid-1');
+
+    expect(groups).toStrictEqual([]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['null', null],
+    ['cadena vacía', ''],
+  ])('ignora release-group-count si no es un número (%s)', async (_caso, countValue) => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          'release-group-count': countValue,
+          'release-groups': makeRawGroups(100, 0),
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          'release-group-count': countValue,
+          'release-groups': makeRawGroups(50, 100),
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ 'release-group-count': countValue, 'release-groups': [] }),
+      );
+    const { client } = createTestClient({ fetchImpl });
+
+    const groups = await client.getReleaseGroups('mbid-1');
+
+    expect(groups).toHaveLength(150);
+    expect(groups[149].id).toBe('rg-149');
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ['vacío', ''],
+    ['solo espacios', '   '],
+    ['null', null],
+    ['undefined', undefined],
+  ])('rechaza con TypeError y mensaje propio si el MBID es %s', async (_caso, mbid) => {
+    const fetchImpl = vi.fn();
+    const { client, limiter } = createTestClient({ fetchImpl });
+
+    await expect(client.getReleaseGroups(mbid)).rejects.toThrow(TypeError);
+    await expect(client.getReleaseGroups(mbid)).rejects.toThrow(
+      'getReleaseGroups: se esperaba un MBID no vacío',
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(limiter.schedule).not.toHaveBeenCalled();
+  });
+
+  it('propaga la cancelación con AbortSignal (incluso entre páginas)', async () => {
+    const controller = new AbortController();
+    const abortError = new Error('The operation was aborted.');
+    abortError.name = 'AbortError';
+    const fetchImpl = vi.fn(async (url, { signal } = {}) => {
+      const offset = Number(new URL(url).searchParams.get('offset'));
+      if (offset === 0) {
+        controller.abort(); // la segunda página ya saldrá cancelada
+        return jsonResponse({
+          'release-group-count': 250,
+          'release-groups': makeRawGroups(100, 0),
+        });
+      }
+      if (signal?.aborted) throw abortError;
+      return jsonResponse({
+        'release-group-count': 250,
+        'release-groups': makeRawGroups(100, 100),
+      });
+    });
+    const { client } = createTestClient({ fetchImpl });
+
+    await expect(client.getReleaseGroups('mbid-1', { signal: controller.signal })).rejects.toBe(
+      abortError,
+    );
+    // La página 2 llega a invocar fetchImpl (que rechaza al ver signal.aborted).
+    // Si get()/limiter incorporaran un corte temprano con signal.throwIfAborted(),
+    // este número pasaría a 1 y el test se actualizaría (mejor aún en producción).
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls[1][1].signal).toBe(controller.signal);
+  });
+
+  it('propaga un error HTTP en una página intermedia; al reintentar solo repite la página fallida', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({ 'release-group-count': 150, 'release-groups': makeRawGroups(100, 0) }),
+      )
+      .mockResolvedValueOnce(jsonResponse({}, { status: 404 }))
+      .mockResolvedValueOnce(
+        jsonResponse({ 'release-group-count': 150, 'release-groups': makeRawGroups(50, 100) }),
+      );
+    const { client } = createTestClient({ fetchImpl });
+
+    await expect(client.getReleaseGroups('mbid-1')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 404,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(calledParams(fetchImpl).map((params) => params.offset)).toStrictEqual(['0', '100']);
+
+    // La página 1 (offset=0) quedó en caché; la 2 (404) no.
+    // El reintento solo vuelve a pedir la página 2 y completa los 150 grupos.
+    const groups = await client.getReleaseGroups('mbid-1');
+    expect(groups).toHaveLength(150);
+    expect(groups[0].id).toBe('rg-0');
+    expect(groups[149].id).toBe('rg-149');
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(calledParams(fetchImpl).map((params) => params.offset)).toStrictEqual([
+      '0',
+      '100',
+      '100',
+    ]);
+  });
+
+  it('reutiliza la caché de todas las páginas en llamadas posteriores', async () => {
+    const fetchImpl = pagedFetch(250);
+    const { client } = createTestClient({ fetchImpl });
+
+    const first = await client.getReleaseGroups('mbid-1');
+    const second = await client.getReleaseGroups('mbid-1');
+
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(first).toHaveLength(250);
+    expect(second).toStrictEqual(first);
+  });
+});
+
 describe('importación del módulo', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
