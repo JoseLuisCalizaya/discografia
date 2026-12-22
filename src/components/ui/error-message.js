@@ -53,9 +53,10 @@ function describeError(error) {
   if (error instanceof ApiError) {
     if (error.status === 404) return NOT_FOUND;
     if (error.status === 429) {
+      const retryAfter = error.retryAfterSeconds;
       const seconds =
-        Number.isFinite(error.retryAfterSeconds) && error.retryAfterSeconds > 0
-          ? ` (${error.retryAfterSeconds} s)`
+        typeof retryAfter === 'number' && Number.isFinite(retryAfter) && retryAfter > 0
+          ? ` (${retryAfter} s)`
           : '';
       return {
         title: 'Demasiadas peticiones',
