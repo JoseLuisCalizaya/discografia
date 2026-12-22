@@ -1,7 +1,6 @@
 /*
  * Estilos del buscador.
- * Implementado: search-bar (Paso 5).
- * Pendiente: artist-results / artist-result (Fase 2b, Paso 6).
+ * Implementado: search-bar (Paso 5) y artist-results (Paso 6).
  * Solo tokens de `tokens.css` para color, espaciado, radios y transiciones; los
  * valores estructurales (bordes de 1px, tamaños de fuente en rem, 44rem de ancho)
  * van literales. El modo oscuro sale gratis al usar los tokens de color.
@@ -68,4 +67,97 @@
 
 .search-bar__submit:active {
   filter: brightness(0.85);
+}
+
+/* ---------- home-view ---------- */
+
+/* En estado idle el contenedor está vacío: que no reserve espacio en la rejilla de .view. */
+.home-view__results:empty {
+  display: none;
+}
+
+/* ---------- artist-results ---------- */
+
+/*
+ * `.artist-result` (el <li>) no tiene regla propia a propósito: la lista ya es una
+ * rejilla con `gap` y todo el aspecto de cada tarjeta vive en `.artist-result__link`.
+ */
+
+.artist-results {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.artist-results__summary {
+  margin-bottom: 0;
+  color: var(--color-text-muted);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.artist-results__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.artist-result__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.artist-result__link:hover {
+  border-color: var(--color-primary);
+  background: var(--color-surface-muted);
+}
+
+/* Feedback inmediato en táctil (donde :hover no es fiable o se queda pegado). */
+.artist-result__link:active {
+  background: var(--color-surface-muted);
+}
+
+.artist-result__avatar {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  inline-size: var(--space-12);
+  block-size: var(--space-12);
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.artist-result__body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.artist-result__name {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.artist-result__meta,
+.artist-result__disambiguation {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.artist-result__disambiguation {
+  font-style: italic;
 }
