@@ -1,5 +1,113 @@
 /*
  * Estilos de la vista de artista (Fase 3 del roadmap).
- * Componentes: artist-header, album-filters, album-grid.
- * Clases previstas: .artist-header, .album-filters, .album-filters__tab, .album-grid.
+ * Componentes: artist-header, album-filters y album-grid.
+ * Solo tokens de `tokens.css` para color, espaciado, radios y transiciones; los
+ * valores estructurales (bordes de 1px, tamaños de fuente en rem) van literales.
+ * El modo oscuro sale gratis al usar los tokens de color.
  */
+
+/* ---------- artist-header ---------- */
+
+.artist-header {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.artist-header__name {
+  margin: 0;
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.artist-header__disambiguation {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.artist-header__meta {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.artist-header__summary {
+  justify-self: start;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+/* ---------- album-filters ---------- */
+
+.album-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.album-filters__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.album-filters__tab:hover {
+  border-color: var(--color-primary);
+}
+
+.album-filters__tab:active {
+  background: var(--color-surface-muted);
+}
+
+.album-filters__tab--active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+
+/* La pestaña activa conserva su fondo al pulsarla (el texto es de contraste). */
+.album-filters__tab--active:active {
+  background: var(--color-primary);
+}
+
+.album-filters__label {
+  line-height: 1.25;
+}
+
+.album-filters__count {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+/* ---------- album-grid ---------- */
+
+.album-grid {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.album-grid__item {
+  min-width: 0;
+}
