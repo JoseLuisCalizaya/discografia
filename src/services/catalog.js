@@ -1,10 +1,14 @@
+import { groupByCategory } from '@/domain/release-group.js';
 import { musicbrainzClient } from '@/services/musicbrainz/client.js';
-import { mapArtist } from '@/services/musicbrainz/mappers.js';
+import { mapArtist, mapReleaseGroup } from '@/services/musicbrainz/mappers.js';
 
 /** @typedef {import('@/domain/models.js').Artist} Artist */
+/** @typedef {import('@/domain/models.js').AlbumSection} AlbumSection */
 /**
  * @typedef {object} MusicBrainzSource
  * @property {(query: string, options?: { signal?: AbortSignal }) => Promise<Record<string, any>[]>} searchArtists
+ * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<Record<string, any>>} getArtist
+ * @property {(mbid: string, options?: { signal?: AbortSignal, limit?: number, maxPages?: number }) => Promise<Record<string, any>[]>} getReleaseGroups
  */
 
 /**
@@ -15,10 +19,10 @@ import { mapArtist } from '@/services/musicbrainz/mappers.js';
  * e iTunes (previews opcionales). Si algún día cambia la fuente, solo se toca esta capa.
  *
  * Implementado:
- *  - searchArtists(query, { signal }) → Promise<Artist[]>
+ *  - searchArtists(query, { signal })       → Promise<Artist[]>
+ *  - getArtistDiscography(mbid, { signal }) → Promise<{ artist: Artist, sections: AlbumSection[] }>
  *
- * Contrato previsto (fases siguientes del roadmap):
- *  - getArtistDiscography(mbid, { signal })   → Promise<{ artist: Artist, sections: AlbumSection[] }>
+ * Contrato previsto (fases 4–5):
  *  - getAlbumDetail(mbid, { signal })         → Promise<AlbumDetail>
  *  - findPreviews({ artistName, albumTitle }) → Promise<Map<string, TrackPreview>>
  *
@@ -51,7 +55,40 @@ export function createCatalog({ musicbrainz = musicbrainzClient } = {}) {
     return rawArtists.map(mapArtist);
   }
 
-  return { searchArtists };
+  /**
+   * Discografía completa de un artista: detalle + release groups agrupados.
+   *
+   * - Lanza `getArtist` y `getReleaseGroups` **en paralelo** (`Promise.all`):
+   *   comparten la cola de 1 req/s del cliente, así que se ejecutan escalonadas
+   *   pero sin esperas mutuas.
+   * - Normaliza con `mapArtist` y `mapReleaseGroup` y agrupa/ordena con
+   *   `groupByCategory` (orden de UI, sin secciones vacías, más recientes primero).
+   * - Un artista sin lanzamientos devuelve `{ artist, sections: [] }`.
+   * - `options` (`{ signal }`) se reenvía tal cual a ambos métodos del cliente.
+   * - MBID vacío: ambos métodos del cliente rechazan con `TypeError`; `Promise.all`
+   *   adjunta manejadores en el mismo tick (sin `unhandledRejection`) y propaga la
+   *   primera razón (`getArtist: se esperaba un MBID no vacío`).
+   * - Si una de las dos peticiones falla, la hermana no se cancela (puede terminar
+   *   y quedar cacheada si triunfa); es una mejora futura opcional con un
+   *   `AbortController` interno. Los errores (`ApiError`, cancelación) se propagan.
+   *
+   * @param {string} mbid MBID del artista.
+   * @param {{ signal?: AbortSignal }} [options]
+   * @returns {Promise<{ artist: Artist, sections: AlbumSection[] }>}
+   */
+  async function getArtistDiscography(mbid, options = {}) {
+    const [rawArtist, rawGroups] = await Promise.all([
+      musicbrainz.getArtist(mbid, options),
+      musicbrainz.getReleaseGroups(mbid, options),
+    ]);
+
+    return {
+      artist: mapArtist(rawArtist),
+      sections: groupByCategory(rawGroups.map(mapReleaseGroup)),
+    };
+  }
+
+  return { searchArtists, getArtistDiscography };
 }
 
 /** Instancia compartida por las vistas. */
