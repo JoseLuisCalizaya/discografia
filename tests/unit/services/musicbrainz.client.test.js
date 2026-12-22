@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { config } from '@/config/index.js';
 import { createCache } from '@/lib/cache.js';
 import { createRateLimiter } from '@/lib/rate-limiter.js';
 import { createMusicBrainzClient, musicbrainzClient } from '@/services/musicbrainz/client.js';
 
 /** Respuesta mínima tipo `fetch` para las pruebas. */
-function jsonResponse(body, { status = 200 } = {}) {
+function jsonResponse(body, { status = 200, headers = {} } = {}) {
   return {
     ok: status >= 200 && status < 300,
     status,
-    headers: { get: () => null },
+    headers: { get: (name) => headers[name.toLowerCase()] ?? null },
     json: async () => body,
   };
 }
@@ -131,6 +132,35 @@ describe('createMusicBrainzClient', () => {
     );
     await expect(client.get('/artist', { query: 'x' })).resolves.toEqual({ ok: true });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('reintentos ante 503 de MusicBrainz', () => {
+  it('se recupera de un 503 transitorio tras reintentar', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({}, { status: 503, headers: { 'retry-after': '0' } }))
+      .mockResolvedValueOnce(jsonResponse({}, { status: 503, headers: { 'retry-after': '0' } }))
+      .mockResolvedValueOnce(jsonResponse({ artists: [{ id: 'mbid-1', name: 'Radiohead' }] }));
+    const { client } = createTestClient({ fetchImpl });
+
+    const artists = await client.searchArtists('Radiohead');
+
+    expect(artists).toEqual([{ id: 'mbid-1', name: 'Radiohead' }]);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it('agota los reintentos configurados ante un 503 persistente y lanza ApiError sin cachear', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({}, { status: 503, headers: { 'retry-after': '0' } }));
+    const { client } = createTestClient({ fetchImpl });
+
+    await expect(client.searchArtists('Radiohead')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 503,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1 + config.limits.musicbrainzRetries);
   });
 });
 

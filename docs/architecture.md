@@ -100,13 +100,13 @@ Router por hash en `app/router.js` (funciona en hosting estático sin configurac
 
 ## 5. Estrategia de red
 
-| Mecanismo     | Dónde                   | Detalle                                                             |
-| ------------- | ----------------------- | ------------------------------------------------------------------- |
-| Rate limiting | `lib/rate-limiter.js`   | Cola secuencial: MusicBrainz 1 req/s (1100 ms), iTunes 1 req/3 s    |
-| Reintentos    | `lib/http.js`           | Backoff exponencial en red, 429 y 5xx; respeta `Retry-After`        |
-| Caché         | `lib/cache.js`          | En memoria con TTL de 10 min, clave = URL completa                  |
-| Cancelación   | `fetchJson({ signal })` | `AbortController` en las vistas para descartar peticiones obsoletas |
-| Persistencia  | `lib/storage.js`        | Solo preferencias y búsquedas recientes (nunca catálogo completo)   |
+| Mecanismo     | Dónde                   | Detalle                                                                                                        |
+| ------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Rate limiting | `lib/rate-limiter.js`   | Cola secuencial: MusicBrainz 1 req/s (1100 ms), iTunes 1 req/3 s                                               |
+| Reintentos    | `lib/http.js`           | Backoff exponencial en red, 429 y 5xx; respeta `Retry-After`. MusicBrainz: 4 reintentos, base 1 s (503 «busy») |
+| Caché         | `lib/cache.js`          | En memoria con TTL de 10 min, clave = URL completa                                                             |
+| Cancelación   | `fetchJson({ signal })` | `AbortController` en las vistas para descartar peticiones obsoletas                                            |
+| Persistencia  | `lib/storage.js`        | Solo preferencias y búsquedas recientes (nunca catálogo completo)                                              |
 
 Reglas de la API que hay que respetar siempre:
 

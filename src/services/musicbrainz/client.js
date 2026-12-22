@@ -11,7 +11,9 @@ import { createRateLimiter } from '@/lib/rate-limiter.js';
  *
  * Reglas de la API que se aplican aquí:
  *  - Máximo 1 petición por segundo por IP → una única cola compartida (`defaultLimiter`).
- *  - Reintentos y `Retry-After` → los aporta `fetchJson`.
+ *  - Reintentos y `Retry-After` → los aporta `fetchJson`; se le pasan
+ *    `config.limits.musicbrainzRetries` (4) y `musicbrainzRetryBaseDelayMs` (1 s)
+ *    para absorber los 503 «busy» transitorios del límite global de MusicBrainz.
  *  - Caché por URL completa (`defaultCache`) para no repetir peticiones idénticas.
  */
 
@@ -89,7 +91,14 @@ export function createMusicBrainzClient({
     const cached = cache.get(href);
     if (cached !== undefined) return cached;
 
-    const body = await limiter.schedule(() => fetchJson(href, { fetchImpl, signal }));
+    const body = await limiter.schedule(() =>
+      fetchJson(href, {
+        fetchImpl,
+        signal,
+        retries: config.limits.musicbrainzRetries,
+        baseDelayMs: config.limits.musicbrainzRetryBaseDelayMs,
+      }),
+    );
     cache.set(href, body);
     return body;
   }

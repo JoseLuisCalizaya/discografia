@@ -22,6 +22,14 @@ export const config = Object.freeze({
   limits: Object.freeze({
     /** MusicBrainz: máximo 1 petición por segundo por IP (se añade margen). */
     musicbrainzMinIntervalMs: 1100,
+    /**
+     * Reintentos de MusicBrainz ante errores de red, 429 o 5xx. Sus 503 «busy»
+     * (límite global) son frecuentes y transitorios: con `Retry-After: 1` esto
+     * da hasta ~4 s de margen antes de mostrar el error al usuario.
+     */
+    musicbrainzRetries: 4,
+    /** Espera base del backoff exponencial cuando la respuesta no trae `Retry-After`. */
+    musicbrainzRetryBaseDelayMs: 1000,
     /** iTunes Search: ~20 peticiones por minuto por IP. */
     itunesMinIntervalMs: 3000,
     /** Tiempo de vida de las respuestas de catálogo en la caché en memoria. */
