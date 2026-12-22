@@ -61,12 +61,15 @@
 
 ### Búsqueda de artista (`#/`)
 
-1. `search-bar` aplica `debounce` (350 ms) y llama al callback con el término.
-2. La vista llama a `catalog.searchArtists(query)`.
+1. `search-bar` aplica `debounce` (350 ms) y llama a `onSearch(term)` con el término recortado (mínimo 2 caracteres); si el término baja de 2 caracteres cancela el debounce y llama a `onReset()`. Enter o el botón «Buscar» lanzan la búsqueda al momento.
+2. `home-view` muestra `loading-state` y llama a `catalog.searchArtists(term, { signal })`; cada búsqueda aborta la anterior con `AbortController` y un contador de petición descarta respuestas obsoletas (también si la vista ya no está conectada al DOM).
 3. `catalog` delega en `musicbrainz.client.searchArtists`, que pasa por `fetchJson` + rate limiter + caché.
-4. `musicbrainz.mappers` normaliza la respuesta a `Artist[]`.
-5. `artist-results` pinta los candidatos (foto, nombre, país, tipo, años) para desambiguar homónimos.
-6. Al elegir uno se navega a `#/artist/<mbid>`.
+4. `musicbrainz.mappers › mapArtist` normaliza la respuesta a `Artist[]`.
+5. `home-view` pinta el resultado en `.home-view__results`:
+   - `artist-results` con los candidatos (avatar/monograma, nombre, tipo, país, años y desambiguación) si hay artistas,
+   - `empty-state` si la lista viene vacía,
+   - `error-message` con botón «Reintentar» si falla (red, 429, 5xx; 404 no ofrece reintento).
+6. Al elegir un candidato se navega a `#/artist/<mbid>`.
 
 ### Discografía (`#/artist/:mbid`)
 

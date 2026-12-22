@@ -2,7 +2,7 @@
 
 Aplicación web que busca un artista y muestra **toda su discografía**: álbumes de estudio, EP, sencillos, discos en vivo y recopilaciones, con portadas, fecha de lanzamiento y tracklist.
 
-> **Estado:** Fase 2 en progreso. Listos: modelos de dominio, capa de datos de búsqueda (`musicbrainz/client.js`, `mappers.js`, fachada `catalog.searchArtists`) y componentes de estado (`loading-state`, `empty-state`, `error-message`) con estilos y tests. Faltan la barra de búsqueda, `artist-results`, `home-view` y las vistas de artista/álbum ([roadmap](#roadmap)).
+> **Estado:** Fase 2 (buscador) completada: búsqueda de artistas con debounce, lista de candidatos con avatar/monograma, estados de carga/vacío/error con reintento, cancelación de peticiones y navegación a `#/artist/<mbid>`. Lo siguiente es la Fase 3 (vista de artista con su discografía); ver [roadmap](#roadmap).
 
 ## Stack
 
@@ -61,7 +61,7 @@ proyect/
 │   ├── config/
 │   │   └── index.js              # Configuración pública: entorno, URLs base y límites
 │   ├── views/                    # Pantallas completas (una por ruta)
-│   │   ├── home-view.js          #   #/            → buscador
+│   │   ├── home-view.js          #   #/            → buscador conectado a catalog.searchArtists
 │   │   ├── artist-view.js        #   #/artist/:id  → discografía del artista
 │   │   ├── album-view.js         #   #/album/:id   → detalle + tracklist
 │   │   └── not-found-view.js     #   cualquier otra ruta
@@ -100,7 +100,9 @@ proyect/
 │   └── unit/                     # Tests espejo de src/
 │       ├── app/ · domain/ · lib/ · utils/
 │       ├── services/             #   client, mappers y fachada catalog (unitarios + integración)
-│       └── components/ui/        #   loading-state, empty-state, error-message (jsdom)
+│       ├── components/ui/        #   loading-state, empty-state, error-message (jsdom)
+│       ├── components/search/    #   search-bar, artist-results (jsdom)
+│       └── views/                #   home-view: estados, carreras y cancelación (jsdom)
 ├── .editorconfig
 ├── .env.example                  # Variables VITE_* documentadas
 ├── .gitignore
@@ -149,7 +151,7 @@ Reglas de dependencia (detalle en [`docs/architecture.md`](docs/architecture.md)
 
 - [x] **Fase 1 — Base del proyecto:** estructura, Vite, ESLint, Prettier, Vitest, CI, configuración, utilidades (`http`, `rate-limiter`, `cache`, `dom`, `storage`, `format`), dominio de release groups, router y layout.
 - [x] **Fase 2a — Capa de datos y estados de UI:** modelos de dominio (`domain/models.js`), cliente MusicBrainz (`get`, `searchArtists` con caché y rate limit), `mapArtist`, fachada `catalog.searchArtists`, y componentes `loading-state`, `empty-state` y `error-message` con estilos y tests.
-- [ ] **Fase 2b — Buscador (UI):** `search-bar` con debounce, `artist-results` y `home-view` conectada a `catalog.searchArtists`.
+- [x] **Fase 2b — Buscador (UI):** `search-bar` con debounce y envío inmediato, `artist-results`, `home-view` conectada a `catalog.searchArtists` (carga, resultados, vacío, error con reintento, cancelación y carreras) y `formatLifeSpan`, con estilos y tests jsdom.
 - [ ] **Fase 3 — Vista de artista:** cabecera, pestañas por categoría (estudio / EP / sencillos / en vivo / recopilaciones), rejilla de álbumes con portadas de Cover Art Archive.
 - [ ] **Fase 4 — Detalle de álbum:** tracklist desde MusicBrainz.
 - [ ] **Fase 5 — Previews (opcional):** previews de 30 s con iTunes Search y enlace a la tienda.
