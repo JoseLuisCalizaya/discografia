@@ -1,5 +1,71 @@
 /*
- * Estilos del buscador (Fase 2 del roadmap).
- * Componentes: search-bar, artist-results.
- * Clases previstas: .search-bar, .search-bar__input, .artist-results, .artist-result.
+ * Estilos del buscador.
+ * Implementado: search-bar (Paso 5).
+ * Pendiente: artist-results / artist-result (Fase 2b, Paso 6).
+ * Solo tokens de `tokens.css` para color, espaciado, radios y transiciones; los
+ * valores estructurales (bordes de 1px, tamaños de fuente en rem, 44rem de ancho)
+ * van literales. El modo oscuro sale gratis al usar los tokens de color.
  */
+
+/* ---------- search-bar ---------- */
+
+.search-bar {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 44rem;
+}
+
+.search-bar__label {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.search-bar__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.search-bar__input {
+  flex: 1 1 12rem;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.search-bar__input::placeholder {
+  color: var(--color-text-muted);
+}
+
+/*
+ * La «×» nativa de type="search" (Chrome/Safari) se conserva: al pulsarla se
+ * limpia el campo, se dispara `input` y la barra llama a onReset. Solo se mejora
+ * el cursor; Firefox ignora este pseudo-elemento.
+ */
+.search-bar__input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.search-bar__submit {
+  padding: var(--space-3) var(--space-6);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter var(--transition-fast);
+}
+
+.search-bar__submit:hover {
+  filter: brightness(0.92);
+}
+
+.search-bar__submit:active {
+  filter: brightness(0.85);
+}
