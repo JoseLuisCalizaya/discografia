@@ -105,13 +105,13 @@
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  transition: filter 0.15s ease;
+  transition: filter var(--transition-fast);
 }
 
 .error-message__retry:hover {
-  filter: brightness(1.08);
+  filter: brightness(0.92);
 }
 
 .error-message__retry:active {
-  filter: brightness(0.95);
+  filter: brightness(0.85);
 }
