@@ -3,6 +3,7 @@ import { ApiError } from '@/domain/errors.js';
 import { catalog, createCatalog } from '@/services/catalog.js';
 import { createMusicBrainzClient } from '@/services/musicbrainz/client.js';
 import artistsResponse from '../../fixtures/musicbrainz-artists.json';
+import releaseGroupsResponse from '../../fixtures/musicbrainz-release-groups.json';
 
 const RAW_ARTIST = {
   id: 'mbid-1',
@@ -319,5 +320,117 @@ describe('catalog › integración con cliente y mapper reales', () => {
     ).rejects.toBe(abortError);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(fetchImpl.mock.calls[0][1].signal).toBe(controller.signal);
+  });
+});
+
+describe('catalog › integración de getArtistDiscography', () => {
+  const ARTIST_MBID = artistsResponse.artists[0].id;
+  const RAW_FIXTURE_ARTIST = artistsResponse.artists[0];
+  const EXPECTED_FIXTURE_ARTIST = {
+    mbid: ARTIST_MBID,
+    name: 'Radiohead',
+    country: 'GB',
+    type: 'Group',
+    disambiguation: null,
+    lifeSpan: { begin: '1985', end: null, ended: false },
+    imageUrl: null,
+  };
+
+  /** Respuesta mínima tipo `fetch` con el body indicado. */
+  function bodyResponse(body) {
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => body,
+    };
+  }
+
+  /** `fetch` simulado que enruta el detalle del artista y la página de release groups. */
+  function discographyFetch() {
+    return vi.fn(async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname.endsWith(`/artist/${ARTIST_MBID}`)) return bodyResponse(RAW_FIXTURE_ARTIST);
+      if (pathname.endsWith('/release-group')) return bodyResponse(releaseGroupsResponse);
+      throw new Error(`URL inesperada en el test: ${url}`);
+    });
+  }
+
+  it('devuelve el artista y las 6 secciones del fixture con orden desc, etiquetas y portadas', async () => {
+    const fetchImpl = discographyFetch();
+
+    const { artist, sections } =
+      await createIntegratedCatalog(fetchImpl).getArtistDiscography(ARTIST_MBID);
+
+    expect(artist).toStrictEqual(EXPECTED_FIXTURE_ARTIST);
+    expect(sections.map((section) => section.key)).toStrictEqual([
+      'studio',
+      'ep',
+      'single',
+      'live',
+      'compilation',
+      'other',
+    ]);
+    expect(sections.map((section) => section.label)).toStrictEqual([
+      'Álbumes de estudio',
+      'EP',
+      'Sencillos',
+      'En vivo',
+      'Recopilaciones',
+      'Otros',
+    ]);
+    expect(
+      Object.fromEntries(
+        sections.map((section) => [section.key, section.items.map((item) => item.title)]),
+      ),
+    ).toStrictEqual({
+      studio: ['TKOL RMX 1234567', 'OK Computer'],
+      ep: ['Airbag / How Am I Driving?'],
+      single: ['Creep'],
+      live: ['I Might Be Wrong: Live Recordings', 'Live Compilation'],
+      compilation: ['Radiohead Box Set'],
+      other: ['From the Basement'],
+    });
+
+    const allItems = sections.flatMap((section) => section.items);
+    expect(allItems).toHaveLength(8);
+    for (const item of allItems) {
+      expect(item.coverUrl).toBe(
+        `https://coverartarchive.org/release-group/${item.mbid}/front-500`,
+      );
+    }
+    expect(sections[5].items[0]).toMatchObject({
+      mbid: 'c0a1b2c3-4d5e-4f60-8a7b-000000000008',
+      firstReleaseDate: null,
+      category: 'other',
+    });
+
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const calledUrls = fetchImpl.mock.calls.map(([url]) => new URL(url));
+
+    const artistUrl = calledUrls.find((url) => url.pathname.includes('/artist/'));
+    expect(artistUrl.origin + artistUrl.pathname).toBe(
+      `https://musicbrainz.org/ws/2/artist/${ARTIST_MBID}`,
+    );
+    expect([...artistUrl.searchParams.keys()]).toStrictEqual(['fmt']);
+
+    const groupsUrl = calledUrls.find((url) => url.pathname.endsWith('/release-group'));
+    expect(groupsUrl.searchParams.get('artist')).toBe(ARTIST_MBID);
+    expect(groupsUrl.searchParams.get('release-group-status')).toBe('website-default');
+    expect(groupsUrl.searchParams.get('limit')).toBe('100');
+    expect(groupsUrl.searchParams.get('offset')).toBe('0');
+    expect(groupsUrl.searchParams.get('fmt')).toBe('json');
+  });
+
+  it('rechaza con TypeError y sin tocar la red si el MBID está vacío', async () => {
+    const fetchImpl = vi.fn();
+
+    await expect(createIntegratedCatalog(fetchImpl).getArtistDiscography('   ')).rejects.toThrow(
+      TypeError,
+    );
+    await expect(createIntegratedCatalog(fetchImpl).getArtistDiscography('   ')).rejects.toThrow(
+      'getArtist: se esperaba un MBID no vacío',
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
