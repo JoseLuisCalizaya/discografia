@@ -67,6 +67,7 @@ function requireMbid(mbid, method) {
  * @property {(path: string, params?: Record<string, string | number>, options?: { signal?: AbortSignal }) => Promise<any>} get
  * @property {(query: string, options?: { limit?: number, signal?: AbortSignal }) => Promise<any[]>} searchArtists
  * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<any>} getArtist
+ * @property {(mbid: string, options?: { signal?: AbortSignal, limit?: number, maxPages?: number }) => Promise<any[]>} getReleaseGroups
  */
 
 /**
@@ -165,7 +166,67 @@ export function createMusicBrainzClient({
     return get(`/artist/${encodeURIComponent(id)}`, {}, { signal });
   }
 
-  return { get, searchArtists, getArtist };
+  /**
+   * Discografía de un artista como release groups crudos de MusicBrainz.
+   *
+   * Recorre `GET /release-group?artist=<mbid>&release-group-status=website-default
+   * &limit=<n>&offset=<m>`, acumulando páginas hasta completar `release-group-count`
+   * o alcanzar `maxPages` (tope de seguridad; por defecto 20 → hasta 2000 grupos).
+   * Cada página pasa por `get()` (caché + rate limit + reintentos) y recibe `signal`.
+   *
+   * - `offset` es el número de grupos ya acumulados (no `page × limit`): si una
+   *   página intermedia viniera más corta, la siguiente continúa donde terminó.
+   * - `release-group-count` solo se acepta si es un número finito ≥ 0; si falta
+   *   (o es `null`, `''`, etc.) el bucle sigue hasta una página vacía o `maxPages`.
+   * - `maxPages`: cualquier valor no válido (`undefined`, `null`, `''`, `'abc'`,
+   *   `NaN`, `±Infinity` o `0`) usa 20; los negativos se acotan a 1 y los
+   *   decimales se truncan (3.9 → 3).
+   * - Un error o cancelación en cualquier página se propaga y aborta el bucle.
+   *
+   * @param {string} mbid MBID del artista.
+   * @param {{ signal?: AbortSignal, limit?: number, maxPages?: number }} [options]
+   * @returns {Promise<any[]>} release groups crudos (sin normalizar), en orden de la API
+   */
+  async function getReleaseGroups(mbid, { signal, limit = 100, maxPages = 20 } = {}) {
+    const id = requireMbid(mbid, 'getReleaseGroups');
+    const pageSize = clampLimit(limit, 100, 1, 100);
+
+    // maxPages: inválido (undefined, null, '', 'abc', NaN, ±Infinity o 0) → 20;
+    // negativos → 1; decimales → truncados.
+    const rawMaxPages = Number(maxPages);
+    const pageLimit =
+      Number.isFinite(rawMaxPages) && rawMaxPages !== 0 ? Math.max(1, Math.trunc(rawMaxPages)) : 20;
+
+    /** @type {any[]} */
+    const groups = [];
+    let total = Number.POSITIVE_INFINITY;
+
+    for (let page = 0; page < pageLimit; page += 1) {
+      const body = await get(
+        '/release-group',
+        {
+          artist: id,
+          'release-group-status': 'website-default',
+          limit: pageSize,
+          offset: groups.length,
+        },
+        { signal },
+      );
+
+      const batch = Array.isArray(body?.['release-groups']) ? body['release-groups'] : [];
+      const rawCount = body?.['release-group-count'];
+      if (typeof rawCount === 'number' && Number.isFinite(rawCount) && rawCount >= 0) {
+        total = rawCount;
+      }
+
+      groups.push(...batch);
+      if (batch.length === 0 || groups.length >= total) break;
+    }
+
+    return groups;
+  }
+
+  return { get, searchArtists, getArtist, getReleaseGroups };
 }
 
 /** Instancia compartida por la aplicación (la usará `services/catalog.js`). */
