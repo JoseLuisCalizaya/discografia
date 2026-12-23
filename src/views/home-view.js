@@ -1,10 +1,12 @@
 import { renderArtistResults } from '@/components/search/artist-results.js';
+import { renderRecentSearches } from '@/components/search/recent-searches.js';
 import { renderSearchBar } from '@/components/search/search-bar.js';
 import { renderEmptyState } from '@/components/ui/empty-state.js';
 import { renderErrorMessage } from '@/components/ui/error-message.js';
 import { renderLoadingState } from '@/components/ui/loading-state.js';
 import { isAbortError } from '@/lib/abort.js';
 import { el } from '@/lib/dom.js';
+import { createRecentSearches } from '@/lib/recent-searches.js';
 import { catalog as defaultCatalog } from '@/services/catalog.js';
 
 /** @typedef {import('@/domain/models.js').Artist} Artist */
@@ -12,15 +14,26 @@ import { catalog as defaultCatalog } from '@/services/catalog.js';
  * @typedef {object} CatalogSource
  * @property {(query: string, options?: { signal?: AbortSignal }) => Promise<Artist[]>} searchArtists
  */
+/**
+ * @typedef {object} RecentSearchesStore
+ * @property {() => string[]} list
+ * @property {(term: string) => string[]} add
+ * @property {() => void} clear
+ */
 
 /**
- * Vista de inicio (`#/`): buscador de artistas conectado a `catalog.searchArtists`.
+ * Vista de inicio (`#/`): buscador de artistas conectado a `catalog.searchArtists`
+ * y búsquedas recientes persistentes.
  *
  * Estados del área de resultados: idle → loading → results | empty | error.
  * - Cada búsqueda aborta la anterior (`AbortController`) y usa un contador de
  *   petición para ignorar respuestas obsoletas aunque la fuente ignore el signal.
  * - `onReset` (input < 2 caracteres) aborta la petición en curso y vuelve a idle.
  * - Si la vista ya no está conectada al DOM (`!root.isConnected`), no se pinta nada.
+ * - Búsquedas recientes: se pintan bajo el buscador si hay términos guardados;
+ *   una búsqueda con éxito (resultados o vacío) guarda el término; pulsar un
+ *   término rellena el input y relanza `runSearch` al momento; «Limpiar» vacía
+ *   el historial (`recentSearches` es inyectable para tests).
  *
  * Markup:
  * ```html
@@ -28,15 +41,23 @@ import { catalog as defaultCatalog } from '@/services/catalog.js';
  *   <h1 id="home-title" class="view__title">Encuentra todos los álbumes de tu artista</h1>
  *   <p class="view__lead">…</p>
  *   <form class="search-bar" role="search">…</form>
+ *   <div class="home-view__recent">…</div> <!-- búsquedas recientes -->
  *   <div class="home-view__results">…</div> <!-- estado actual -->
  * </section>
  * ```
  *
- * @param {{ catalog?: CatalogSource }} [deps]
+ * @param {{
+ *   catalog?: CatalogSource,
+ *   recentSearches?: RecentSearchesStore,
+ * }} [deps]
  * @returns {HTMLElement}
  */
-export function renderHomeView({ catalog = defaultCatalog } = {}) {
+export function renderHomeView({
+  catalog = defaultCatalog,
+  recentSearches = createRecentSearches(),
+} = {}) {
   const results = el('div', { class: 'home-view__results' });
+  const recent = el('div', { class: 'home-view__recent' });
   /** @type {AbortController | null} */
   let controller = null;
   let requestId = 0;
@@ -71,6 +92,9 @@ export function renderHomeView({ catalog = defaultCatalog } = {}) {
       const artists = await catalog.searchArtists(term, { signal });
       if (currentId !== requestId || signal.aborted || !root.isConnected) return;
 
+      recentSearches.add(term);
+      renderRecent();
+
       if (!Array.isArray(artists) || artists.length === 0) {
         show(
           renderEmptyState({
@@ -96,6 +120,24 @@ export function renderHomeView({ catalog = defaultCatalog } = {}) {
 
   const searchBar = renderSearchBar({ onSearch: runSearch, onReset: reset });
 
+  const renderRecent = () => {
+    const node = renderRecentSearches({
+      terms: recentSearches.list(),
+      onSelect: (term) => {
+        const input = /** @type {HTMLInputElement | null} */ (
+          searchBar.querySelector('.search-bar__input')
+        );
+        if (input) input.value = term;
+        void runSearch(term);
+      },
+      onClear: () => {
+        recentSearches.clear();
+        renderRecent();
+      },
+    });
+    recent.replaceChildren(...(node ? [node] : []));
+  };
+
   const root = el('section', { class: 'view view--home', 'aria-labelledby': 'home-title' }, [
     el('h1', {
       id: 'home-title',
@@ -107,8 +149,10 @@ export function renderHomeView({ catalog = defaultCatalog } = {}) {
       text: 'Busca un artista y explora su discografía completa: álbumes de estudio, EP, sencillos, discos en vivo y recopilaciones.',
     }),
     searchBar,
+    recent,
     results,
   ]);
 
+  renderRecent();
   return root;
 }
