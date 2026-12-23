@@ -1,4 +1,5 @@
 import { renderArtistResults } from '@/components/search/artist-results.js';
+import { renderQuickSearches } from '@/components/search/quick-searches.js';
 import { renderRecentSearches } from '@/components/search/recent-searches.js';
 import { renderSearchBar } from '@/components/search/search-bar.js';
 import { renderEmptyState } from '@/components/ui/empty-state.js';
@@ -34,13 +35,16 @@ import { catalog as defaultCatalog } from '@/services/catalog.js';
  *   una búsqueda con éxito (resultados o vacío) guarda el término; pulsar un
  *   término rellena el input y relanza `runSearch` al momento; «Limpiar» vacía
  *   el historial (`recentSearches` es inyectable para tests).
+ * - Sugerencias rápidas (`quick-searches`): chips con artistas de ejemplo que
+ *   rellenan el input y buscan con un clic; solo se muestran en estado idle.
  *
  * Markup:
  * ```html
- * <section class="view view--home" aria-labelledby="home-title">
+ * <section class="view view--home view--home-idle" aria-labelledby="home-title">
  *   <h1 id="home-title" class="view__title">Encuentra todos los álbumes de tu artista</h1>
  *   <p class="view__lead">…</p>
  *   <form class="search-bar" role="search">…</form>
+ *   <section class="quick-searches">…</section> <!-- sugerencias rápidas -->
  *   <div class="home-view__recent">…</div> <!-- búsquedas recientes -->
  *   <div class="home-view__results">…</div> <!-- estado actual -->
  * </section>
@@ -122,16 +126,21 @@ export function renderHomeView({
 
   const searchBar = renderSearchBar({ onSearch: runSearch, onReset: reset });
 
+  /** @param {string} term */
+  const selectTerm = (term) => {
+    const input = /** @type {HTMLInputElement | null} */ (
+      searchBar.querySelector('.search-bar__input')
+    );
+    if (input) input.value = term;
+    void runSearch(term);
+  };
+
+  const quickSearches = renderQuickSearches({ onSelect: selectTerm });
+
   const renderRecent = () => {
     const node = renderRecentSearches({
       terms: recentSearches.list(),
-      onSelect: (term) => {
-        const input = /** @type {HTMLInputElement | null} */ (
-          searchBar.querySelector('.search-bar__input')
-        );
-        if (input) input.value = term;
-        void runSearch(term);
-      },
+      onSelect: selectTerm,
       onClear: () => {
         recentSearches.clear();
         renderRecent();
@@ -154,6 +163,7 @@ export function renderHomeView({
         text: 'Busca un artista y explora su discografía completa: álbumes de estudio, EP, sencillos, discos en vivo y recopilaciones.',
       }),
       searchBar,
+      quickSearches,
       recent,
       results,
     ],

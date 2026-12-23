@@ -15,7 +15,9 @@ const normalizeQuery = (value) => String(value ?? '').trim();
 /**
  * Barra de búsqueda de artistas.
  *
- * Comportamiento:
+ * - La etiqueta es accesible para lectores de pantalla pero se oculta visualmente
+ *   con `.sr-only`; el campo lleva un icono de lupa decorativo (`aria-hidden`).
+ * - Comportamiento:
  * - `input` con `debounce` (`debounceMs`, por defecto `config.limits.searchDebounceMs`):
  *   al dejar de teclear llama a `onSearch(term)` si el término recortado tiene ≥ 2 caracteres.
  *   El debounce lee `input.value` al dispararse, así que siempre envía el último término.
@@ -39,10 +41,13 @@ const normalizeQuery = (value) => String(value ?? '').trim();
  * Markup:
  * ```html
  * <form class="search-bar" role="search">
- *   <label class="search-bar__label" for="artist-search">Busca un artista</label>
+ *   <label class="search-bar__label sr-only" for="artist-search">Busca un artista</label>
  *   <div class="search-bar__row">
- *     <input class="search-bar__input" id="artist-search" name="q" type="search"
- *            placeholder="Ej.: Radiohead, Soda Stereo…" autocomplete="off" />
+ *     <div class="search-bar__field">
+ *       <span class="search-bar__icon" aria-hidden="true"></span>
+ *       <input class="search-bar__input" id="artist-search" name="q" type="search"
+ *              placeholder="Ej.: Radiohead, Soda Stereo…" autocomplete="off" />
+ *     </div>
  *     <button class="search-bar__submit" type="submit">Buscar</button>
  *   </div>
  * </form>
@@ -102,9 +107,12 @@ export function renderSearchBar({
 
   const form = /** @type {HTMLFormElement} */ (
     el('form', { class: 'search-bar', role: 'search' }, [
-      el('label', { class: 'search-bar__label', for: inputId }, 'Busca un artista'),
+      el('label', { class: 'search-bar__label sr-only', for: inputId }, 'Busca un artista'),
       el('div', { class: 'search-bar__row' }, [
-        input,
+        el('div', { class: 'search-bar__field' }, [
+          el('span', { class: 'search-bar__icon', 'aria-hidden': 'true' }),
+          input,
+        ]),
         el('button', { class: 'search-bar__submit', type: 'submit' }, 'Buscar'),
       ]),
     ])

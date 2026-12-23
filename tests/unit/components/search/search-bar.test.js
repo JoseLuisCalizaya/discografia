@@ -51,6 +51,19 @@ describe('renderSearchBar › estructura y accesibilidad', () => {
     expect(input.id).toBe('artist-search');
   });
 
+  it('oculta visualmente la etiqueta con sr-only y envuelve el input con un icono decorativo', () => {
+    const form = renderSearchBar({ onSearch: vi.fn() });
+    const label = form.querySelector('.search-bar__label');
+    const field = form.querySelector('.search-bar__field');
+    const icon = form.querySelector('.search-bar__icon');
+
+    expect(label.classList.contains('sr-only')).toBe(true);
+    expect(field).not.toBeNull();
+    expect(field.querySelector('.search-bar__input')).toBe(inputOf(form));
+    expect(icon).not.toBeNull();
+    expect(icon.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('respeta un inputId personalizado', () => {
     const form = renderSearchBar({ onSearch: vi.fn(), inputId: 'mi-buscador' });
     const label = form.querySelector('.search-bar__label');
