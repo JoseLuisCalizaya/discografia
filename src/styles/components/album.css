@@ -1,6 +1,7 @@
 /*
- * Estilos de álbum (Fases 3 y 4 del roadmap).
- * Implementados: album-card (Fase 3), album-detail y track-list (Fase 4).
+ * Estilos de álbum (Fases 3, 4 y 5 del roadmap).
+ * Implementados: album-card (Fase 3), album-detail y track-list (Fase 4),
+ * y acciones de preview/tienda en track-list (Fase 5).
  * Solo tokens de `tokens.css` para color, espaciado, radios y transiciones; los
  * valores estructurales (tamaños de fuente en rem, bordes de 1px, breakpoints)
  * van literales. El modo oscuro sale gratis al usar los tokens de color.
@@ -184,7 +185,7 @@ a.album-detail__artist:active {
 
 .track-list__item {
   display: grid;
-  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto auto;
   align-items: baseline;
   gap: var(--space-3);
   padding: var(--space-2) 0;
@@ -213,6 +214,68 @@ a.album-detail__artist:active {
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
+}
+
+/* ---------- acciones de pista (Fase 5) ---------- */
+
+.track-list__actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.track-list__preview {
+  display: grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.track-list__preview:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.track-list__preview:active {
+  background: var(--color-surface-muted);
+}
+
+.track-list__store {
+  color: var(--color-primary);
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  white-space: nowrap;
+}
+
+.track-list__store:hover,
+.track-list__store:active {
+  text-decoration-thickness: 2px;
+}
+
+@media (max-width: 30rem) {
+  .track-list__item {
+    grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  }
+
+  .track-list__actions {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+  }
 }
 
 @media (min-width: 40rem) {
