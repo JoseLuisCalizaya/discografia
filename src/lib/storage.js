@@ -29,11 +29,13 @@ export function createStorage({ storage, prefix = 'discografia:' } = {}) {
     /**
      * @param {string} key
      * @param {unknown} value
-     * @returns {boolean} `true` si se guardó correctamente
+     * @returns {boolean} `true` si se guardó correctamente; `false` si falla o no hay storage
      */
     set(key, value) {
       try {
-        resolve()?.setItem(prefix + key, JSON.stringify(value));
+        const target = resolve();
+        if (!target) return false;
+        target.setItem(prefix + key, JSON.stringify(value));
         return true;
       } catch {
         return false;
