@@ -1,9 +1,9 @@
 /*
  * Estilos de álbum (Fases 3 y 4 del roadmap).
- * Implementado: album-card (Fase 3). Pendientes: album-detail y track-list (Fase 4).
+ * Implementados: album-card (Fase 3), album-detail y track-list (Fase 4).
  * Solo tokens de `tokens.css` para color, espaciado, radios y transiciones; los
- * valores estructurales (tamaños de fuente en rem, bordes de 1px) van literales.
- * El modo oscuro sale gratis al usar los tokens de color.
+ * valores estructurales (tamaños de fuente en rem, bordes de 1px, breakpoints)
+ * van literales. El modo oscuro sale gratis al usar los tokens de color.
  */
 
 /* ---------- album-card ---------- */
@@ -57,4 +57,166 @@
 .album-card:hover .album-card__title,
 .album-card:active .album-card__title {
   color: var(--color-primary);
+}
+
+/* ---------- album-detail ---------- */
+
+.album-detail {
+  display: grid;
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.album-detail__cover-wrap {
+  aspect-ratio: 1 / 1;
+  inline-size: 100%;
+  max-inline-size: 20rem;
+  min-inline-size: 0;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.album-detail__cover {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.album-detail__placeholder {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  color: var(--color-text-muted);
+  font-size: 3rem;
+  font-weight: 700;
+}
+
+.album-detail__info {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.album-detail__title {
+  margin: 0;
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.album-detail__artist {
+  justify-self: start;
+  color: var(--color-text);
+  font-size: 1.125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+a.album-detail__artist {
+  color: var(--color-primary);
+  text-underline-offset: 0.15em;
+}
+
+a.album-detail__artist:hover,
+a.album-detail__artist:active {
+  text-decoration: underline;
+}
+
+.album-detail__meta {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 48rem) {
+  .album-detail {
+    grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+
+  .album-detail__cover-wrap {
+    max-inline-size: none;
+  }
+}
+
+/* ---------- track-list ---------- */
+
+.track-list {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.track-list__title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.track-list__disc {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.track-list__disc-title {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.track-list__items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.track-list__item {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.track-list__item:last-child {
+  border-bottom: 0;
+}
+
+.track-list__position {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.track-list__name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.track-list__duration {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (min-width: 40rem) {
+  .track-list {
+    padding: var(--space-4) var(--space-6);
+  }
 }
