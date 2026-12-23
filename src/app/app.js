@@ -20,8 +20,15 @@ const VIEWS = {
  * @param {HTMLElement} root
  */
 export function startApp(root) {
-  const main = el('main', { id: 'main', class: 'container app-main' });
-  root.replaceChildren(renderAppHeader(), main, renderAppFooter());
+  const main = el('main', { id: 'main', class: 'container app-main', tabindex: '-1' });
+  const skipLink = el('a', { class: 'skip-link', href: '#main' }, 'Saltar al contenido');
+  skipLink.addEventListener('click', (event) => {
+    // El router usa hash: sin preventDefault, #main se interpretaría como ruta.
+    event.preventDefault();
+    main.focus();
+  });
+
+  root.replaceChildren(skipLink, renderAppHeader(), main, renderAppFooter());
 
   const router = createRouter({
     onRouteChange(route) {

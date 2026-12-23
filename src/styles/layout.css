@@ -9,6 +9,26 @@
   margin-inline: auto;
 }
 
+/* Enlace de salto: oculto fuera de pantalla hasta recibir foco con el teclado. */
+.skip-link {
+  position: fixed;
+  inset-block-start: var(--space-4);
+  inset-inline-start: var(--space-4);
+  z-index: 10;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(calc(-100% - var(--space-4) - var(--space-4)));
+  transition: transform var(--transition-fast);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
 /* ---------- Cabecera ---------- */
 .app-header {
   border-bottom: 1px solid var(--color-border);
@@ -62,6 +82,11 @@
 .app-main {
   flex: 1;
   padding-block: var(--space-8);
+}
+
+/* El foco programático del enlace de salto no debe dibujar un outline gigante. */
+.app-main:focus {
+  outline: none;
 }
 
 .view {
