@@ -74,7 +74,7 @@
  * @property {string} mbid MBID del release group.
  * @property {string} title Título del álbum.
  * @property {{ mbid: string | null, name: string }} artist Artista principal.
- * @property {string | null} releaseDate Fecha de edición del release elegido.
+ * @property {string | null} releaseDate Fecha de edición del release elegido; si falta, la fecha de primera edición del grupo.
  * @property {string | null} type Tipo de lanzamiento ("Album", "EP", "Single", …).
  * @property {string | null} label Sello discográfico, si se conoce.
  * @property {string} coverUrl URL candidata de portada (puede ser 404 → placeholder).

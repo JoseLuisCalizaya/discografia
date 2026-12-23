@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createMusicBrainzClient } from '@/services/musicbrainz/client.js';
-import { mapArtist, mapReleaseGroup, selectRelease } from '@/services/musicbrainz/mappers.js';
+import {
+  mapAlbumDetail,
+  mapArtist,
+  mapReleaseGroup,
+  selectRelease,
+} from '@/services/musicbrainz/mappers.js';
 import artistsResponse from '../../fixtures/musicbrainz-artists.json';
 import releaseGroupDetailResponse from '../../fixtures/musicbrainz-release-group.json';
 import releaseGroupsResponse from '../../fixtures/musicbrainz-release-groups.json';
+import releaseFixture from '../../fixtures/musicbrainz-release.json';
 
 /**
  * Fixture: respuesta de `/artist?query=radiohead&fmt=json` adaptada y recortada
@@ -622,5 +628,248 @@ describe('selectRelease', () => {
     for (const invalid of [null, undefined, [], 'texto', 42]) {
       expect(selectRelease(invalid)).toBeNull();
     }
+  });
+});
+
+/** Release group crudo mínimo para los tests de `mapAlbumDetail`. */
+const rawDetailGroup = (overrides = {}) => ({
+  id: 'rg-1',
+  title: 'Álbum',
+  'primary-type': 'Album',
+  'first-release-date': '1990',
+  ...overrides,
+});
+
+describe('mapAlbumDetail', () => {
+  it('mapea el fixture completo: cabecera, sello, portada 1200 y pistas multidisco', () => {
+    const mapped = mapAlbumDetail(releaseGroupDetailResponse, releaseFixture);
+
+    expect(mapped).toStrictEqual({
+      mbid: 'c0a1b2c3-4d5e-4f60-8a7b-000000000001',
+      title: 'OK Computer',
+      artist: {
+        mbid: 'a74b1b7f-71a5-4011-9441-d0b5e4122711',
+        name: 'Radiohead',
+      },
+      releaseDate: '1997-05-21',
+      type: 'Album',
+      label: 'Parlophone',
+      coverUrl:
+        'https://coverartarchive.org/release-group/c0a1b2c3-4d5e-4f60-8a7b-000000000001/front-1200',
+      tracks: [
+        { position: 1, discNumber: 1, title: 'Airbag', durationSeconds: 284 },
+        { position: 2, discNumber: 1, title: 'Paranoid Android', durationSeconds: 387 },
+        { position: 1, discNumber: 2, title: 'Exit Music (For a Film)', durationSeconds: 264 },
+        { position: 2, discNumber: 2, title: 'Let Down', durationSeconds: null },
+      ],
+    });
+  });
+
+  it('con release ausente o null usa los datos del grupo y deja tracks vacías y label null', () => {
+    const expected = {
+      mbid: 'c0a1b2c3-4d5e-4f60-8a7b-000000000001',
+      title: 'OK Computer',
+      artist: {
+        mbid: 'a74b1b7f-71a5-4011-9441-d0b5e4122711',
+        name: 'Radiohead',
+      },
+      releaseDate: '1997-05-21',
+      type: 'Album',
+      label: null,
+      coverUrl:
+        'https://coverartarchive.org/release-group/c0a1b2c3-4d5e-4f60-8a7b-000000000001/front-1200',
+      tracks: [],
+    };
+
+    expect(mapAlbumDetail(releaseGroupDetailResponse)).toStrictEqual(expected);
+    expect(mapAlbumDetail(releaseGroupDetailResponse, null)).toStrictEqual(expected);
+  });
+
+  it('prioriza release.date y cae a first-release-date del grupo cuando falta', () => {
+    expect(
+      mapAlbumDetail(rawDetailGroup({ 'first-release-date': '1990' }), { date: '2001-02-03' })
+        .releaseDate,
+    ).toBe('2001-02-03');
+    expect(
+      mapAlbumDetail(rawDetailGroup({ 'first-release-date': '1990' }), { date: '   ' }).releaseDate,
+    ).toBe('1990');
+    expect(
+      mapAlbumDetail(rawDetailGroup({ 'first-release-date': '   ' }), {}).releaseDate,
+    ).toBeNull();
+  });
+
+  it('aplica fallbacks de título, artista y tipo, y tolera artist-credit con entradas inválidas', () => {
+    const mapped = mapAlbumDetail(
+      rawDetailGroup({
+        title: '   ',
+        'primary-type': '   ',
+        'first-release-date': '1990',
+        'artist-credit': [],
+      }),
+      {
+        title: '  Del release  ',
+        date: '   ',
+        'artist-credit': [{ name: 'Desde release', artist: { id: 'a2', name: 'Ignorado' } }],
+      },
+    );
+
+    expect(mapped.title).toBe('Del release');
+    expect(mapped.artist).toStrictEqual({ mbid: 'a2', name: 'Desde release' });
+    expect(mapped.releaseDate).toBe('1990');
+    expect(mapped.type).toBeNull();
+
+    const fallbackArtist = mapAlbumDetail(
+      rawDetailGroup({
+        title: '',
+        'primary-type': null,
+        'artist-credit': [null, 'texto', { artist: { name: 'Solo artist' } }],
+      }),
+      { title: '   ' },
+    );
+    expect(fallbackArtist.title).toBe('Sin título');
+    expect(fallbackArtist.artist).toStrictEqual({ mbid: null, name: 'Solo artist' });
+    expect(fallbackArtist.type).toBeNull();
+
+    expect(mapAlbumDetail({ id: 'rg-1' }, {}).artist).toStrictEqual({
+      mbid: null,
+      name: 'Artista desconocido',
+    });
+  });
+
+  it('toma el primer label-info con nombre no vacío y devuelve null si no hay', () => {
+    expect(
+      mapAlbumDetail(rawDetailGroup(), {
+        'label-info': [null, { label: { name: '   ' } }, { label: { name: '  Parlophone  ' } }],
+      }).label,
+    ).toBe('Parlophone');
+    expect(mapAlbumDetail(rawDetailGroup(), { 'label-info': [] }).label).toBeNull();
+    expect(mapAlbumDetail(rawDetailGroup(), {}).label).toBeNull();
+  });
+
+  it('convierte length de milisegundos a durationSeconds redondeados', () => {
+    const lengths = [284000, 4300, '60000', 400, 500, null, '', 0, -5, 'abc'];
+    const release = {
+      media: [
+        {
+          position: 1,
+          tracks: lengths.map((length, index) => ({
+            position: index + 1,
+            title: `Pista ${index + 1}`,
+            length,
+          })),
+        },
+      ],
+    };
+
+    const mapped = mapAlbumDetail(rawDetailGroup(), release);
+
+    expect(mapped.tracks.map((track) => track.durationSeconds)).toStrictEqual([
+      284,
+      4,
+      60,
+      0,
+      1,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it('ordena las pistas por disco y posición con fallbacks de índice', () => {
+    const release = {
+      media: [
+        {
+          tracks: [
+            { position: 0, title: 'D1-T1' },
+            { position: 2, title: 'D1-T2' },
+          ],
+        },
+        {
+          position: 2,
+          tracks: [
+            { position: 2, title: 'D2-T2' },
+            { position: 1, title: 'D2-T1' },
+          ],
+        },
+      ],
+    };
+
+    const mapped = mapAlbumDetail(rawDetailGroup(), release);
+
+    expect(
+      mapped.tracks.map((track) => [track.discNumber, track.position, track.title]),
+    ).toStrictEqual([
+      [1, 1, 'D1-T1'],
+      [1, 2, 'D1-T2'],
+      [2, 1, 'D2-T1'],
+      [2, 2, 'D2-T2'],
+    ]);
+  });
+
+  it('tolera media/tracks mal formados y rawRelease no-objeto', () => {
+    const release = {
+      media: [
+        null,
+        'texto',
+        [],
+        { position: 1, tracks: 'no-array' },
+        {
+          position: 1,
+          tracks: [
+            null,
+            'texto',
+            [],
+            { position: 1, title: '', recording: { title: 'Recuperada' }, length: 1000 },
+          ],
+        },
+      ],
+    };
+    const mapped = mapAlbumDetail(rawDetailGroup(), release);
+    expect(mapped.tracks).toStrictEqual([
+      { position: 1, discNumber: 1, title: 'Recuperada', durationSeconds: 1 },
+    ]);
+
+    for (const invalidRelease of ['texto', 42, true, []]) {
+      const detail = mapAlbumDetail(releaseGroupDetailResponse, invalidRelease);
+      expect(detail.tracks).toStrictEqual([]);
+      expect(detail.label).toBeNull();
+      expect(detail.releaseDate).toBe('1997-05-21');
+    }
+  });
+
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['un array', []],
+    ['un string', 'texto'],
+    ['un número', 42],
+  ])('lanza TypeError si rawGroup es %s', (_caso, rawGroup) => {
+    expect(() => mapAlbumDetail(rawGroup)).toThrow(TypeError);
+    expect(() => mapAlbumDetail(rawGroup)).toThrow(
+      'mapAlbumDetail: se esperaba un objeto de release group de MusicBrainz',
+    );
+  });
+
+  it('no muta los crudos y produce un AlbumDetail mínimo con {}', () => {
+    const rawGroup = structuredClone(releaseGroupDetailResponse);
+    const rawRelease = structuredClone(releaseFixture);
+    const before = structuredClone({ rawGroup, rawRelease });
+
+    mapAlbumDetail(rawGroup, rawRelease);
+
+    expect(rawGroup).toStrictEqual(before.rawGroup);
+    expect(rawRelease).toStrictEqual(before.rawRelease);
+    expect(mapAlbumDetail({})).toStrictEqual({
+      mbid: '',
+      title: 'Sin título',
+      artist: { mbid: null, name: 'Artista desconocido' },
+      releaseDate: null,
+      type: null,
+      label: null,
+      coverUrl: '',
+      tracks: [],
+    });
   });
 });

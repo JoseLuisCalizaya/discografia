@@ -8,17 +8,20 @@ import { getCoverUrl } from '@/services/coverart/client.js';
  * `artist-credit`, `life-span`, …). Todo eso se traduce aquí.
  *
  * Implementados:
- *  - mapArtist(raw)          → Artist (Paso 2)
- *  - mapReleaseGroup(raw)    → ReleaseGroup (Paso 9)
- *  - selectRelease(rawGroup) → release crudo | null (Paso 13)
+ *  - mapArtist(raw)                       → Artist (Paso 2)
+ *  - mapReleaseGroup(raw)                 → ReleaseGroup (Paso 9)
+ *  - selectRelease(rawGroup)              → release crudo | null (Paso 13)
+ *  - mapAlbumDetail(rawGroup, rawRelease) → AlbumDetail (Paso 13)
  *
- * Pendiente (fase 4):
- *  - mapAlbumDetail(rawGroup, rawRelease) → AlbumDetail
+ * Pendientes (fase 5):
+ *  - mappers de iTunes (previews y portadas de respaldo)
  */
 
 /** @typedef {import('@/domain/models.js').Artist} Artist */
 /** @typedef {import('@/domain/models.js').ArtistLifeSpan} ArtistLifeSpan */
+/** @typedef {import('@/domain/models.js').AlbumDetail} AlbumDetail */
 /** @typedef {import('@/domain/models.js').ReleaseGroup} ReleaseGroup */
+/** @typedef {import('@/domain/models.js').Track} Track */
 /** @typedef {import('@/domain/release-group.js').AlbumCategory} AlbumCategory */
 
 /**
@@ -206,4 +209,159 @@ export function selectRelease(rawGroup) {
   }
 
   return best ?? pool[0];
+}
+
+/**
+ * Entero positivo truncado o `fallback` si el valor no es un número finito ≥ 1.
+ *
+ * @param {unknown} value
+ * @param {number} fallback
+ * @returns {number}
+ */
+function toPositiveInt(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 1 ? Math.trunc(n) : fallback;
+}
+
+/**
+ * Convierte `length` de MusicBrainz (milisegundos) a segundos redondeados.
+ * Valores ausentes, no numéricos o ≤ 0 → `null` (duración desconocida).
+ *
+ * @param {unknown} length
+ * @returns {number | null}
+ */
+function toDurationSeconds(length) {
+  if (length === null || length === undefined || length === '') return null;
+  const ms = Number(length);
+  return Number.isFinite(ms) && ms > 0 ? Math.round(ms / 1000) : null;
+}
+
+/**
+ * Primera entrada válida de `artist-credit` de un crudo (o `null`).
+ *
+ * @param {Record<string, any> | null | undefined} raw
+ * @returns {{ name?: unknown, artist?: { id?: unknown, name?: unknown } } | null}
+ */
+function firstArtistCredit(raw) {
+  const credits = Array.isArray(raw?.['artist-credit']) ? raw['artist-credit'] : [];
+  for (const credit of credits) {
+    if (credit && typeof credit === 'object' && !Array.isArray(credit)) {
+      return /** @type {{ name?: unknown, artist?: { id?: unknown, name?: unknown } }} */ (credit);
+    }
+  }
+  return null;
+}
+
+/**
+ * Normaliza el artista principal de un `artist-credit` al modelo de `AlbumDetail`.
+ *
+ * @param {{ name?: unknown, artist?: { id?: unknown, name?: unknown } } | null} credit
+ * @returns {{ mbid: string | null, name: string }}
+ */
+function mapArtistSummary(credit) {
+  return {
+    mbid: toNullableText(credit?.artist?.id),
+    name:
+      toNullableText(credit?.name) ?? toNullableText(credit?.artist?.name) ?? 'Artista desconocido',
+  };
+}
+
+/**
+ * Primer nombre de sello no vacío de `label-info` (o `null`).
+ *
+ * @param {Record<string, any> | null | undefined} rawRelease
+ * @returns {string | null}
+ */
+function firstLabelName(rawRelease) {
+  const labelInfo = Array.isArray(rawRelease?.['label-info']) ? rawRelease['label-info'] : [];
+  for (const info of labelInfo) {
+    const name = toNullableText(info?.label?.name);
+    if (name !== null) return name;
+  }
+  return null;
+}
+
+/**
+ * Convierte `media[].tracks[]` de un release crudo en `Track[]`, ordenado por
+ * `discNumber` y `position`. Ignora discos/pistas mal formados.
+ *
+ * @param {Record<string, any> | null | undefined} rawRelease
+ * @returns {Track[]}
+ */
+function mapTracks(rawRelease) {
+  const media = Array.isArray(rawRelease?.media) ? rawRelease.media : [];
+  /** @type {Track[]} */
+  const tracks = [];
+
+  media.forEach((disc, discIndex) => {
+    if (!disc || typeof disc !== 'object' || Array.isArray(disc)) return;
+    const discNumber = toPositiveInt(disc.position, discIndex + 1);
+    /** @type {any[]} */
+    const rawTracks = Array.isArray(disc.tracks) ? disc.tracks : [];
+
+    rawTracks.forEach((rawTrack, trackIndex) => {
+      if (!rawTrack || typeof rawTrack !== 'object' || Array.isArray(rawTrack)) return;
+      tracks.push({
+        position: toPositiveInt(rawTrack.position, trackIndex + 1),
+        discNumber,
+        title:
+          toNullableText(rawTrack.title) ??
+          toNullableText(rawTrack.recording?.title) ??
+          'Sin título',
+        durationSeconds: toDurationSeconds(rawTrack.length),
+      });
+    });
+  });
+
+  return tracks.sort((a, b) => a.discNumber - b.discNumber || a.position - b.position);
+}
+
+/**
+ * Convierte un release group crudo y su release crudo en `AlbumDetail`.
+ *
+ * Normalizaciones:
+ *  - `mbid`: `rawGroup.id` recortado (`''` si falta).
+ *  - `title`: `rawGroup.title` → fallback `rawRelease.title` → `'Sin título'`.
+ *  - `artist`: primera entrada válida de `artist-credit` del grupo (fallback
+ *    release): `{ mbid: artist.id | null, name: credit.name | artist.name | 'Artista desconocido' }`.
+ *  - `releaseDate`: `rawRelease.date` → fallback `rawGroup['first-release-date']` → `null`.
+ *  - `type`: `rawGroup['primary-type']` recortado o `null`.
+ *  - `label`: primer `label-info[].label.name` no vacío del release, recortado o `null`.
+ *  - `coverUrl`: `getCoverUrl(mbid, 1200)`; `''` si el mbid está vacío.
+ *  - `tracks`: `media[].tracks[]` aplanados, con `discNumber` de `media.position`
+ *    (fallback índice + 1), `position` de `track.position` (fallback índice + 1),
+ *    título de `track.title` → `recording.title` → `'Sin título'` y
+ *    `durationSeconds` = `length` (ms) > 0 ? `Math.round(ms / 1000)` : `null`;
+ *    ordenados por `discNumber` y `position` ascendentes.
+ *
+ * - `rawRelease` ausente, `null` o no-objeto se trata como ausencia de release
+ *   (`tracks: []`, `label: null`, fecha del grupo si existe).
+ * - Lanza `TypeError` si `rawGroup` no es un objeto (o es un array).
+ * - No hace *spread* de los crudos ni los muta.
+ *
+ * @param {Record<string, any>} rawGroup
+ * @param {Record<string, any> | null} [rawRelease]
+ * @returns {AlbumDetail}
+ * @throws {TypeError} si `rawGroup` no es un objeto válido
+ */
+export function mapAlbumDetail(rawGroup, rawRelease = null) {
+  if (!rawGroup || typeof rawGroup !== 'object' || Array.isArray(rawGroup)) {
+    throw new TypeError('mapAlbumDetail: se esperaba un objeto de release group de MusicBrainz');
+  }
+
+  /** @type {Record<string, any> | null} */
+  const release =
+    rawRelease && typeof rawRelease === 'object' && !Array.isArray(rawRelease) ? rawRelease : null;
+  const mbid = String(rawGroup.id ?? '').trim();
+
+  return {
+    mbid,
+    title: toNullableText(rawGroup.title) ?? toNullableText(release?.title) ?? 'Sin título',
+    artist: mapArtistSummary(firstArtistCredit(rawGroup) ?? firstArtistCredit(release)),
+    releaseDate: toNullableText(release?.date) ?? toNullableText(rawGroup['first-release-date']),
+    type: toNullableText(rawGroup['primary-type']),
+    label: firstLabelName(release),
+    coverUrl: mbid === '' ? '' : getCoverUrl(mbid, 1200),
+    tracks: mapTracks(release),
+  };
 }
