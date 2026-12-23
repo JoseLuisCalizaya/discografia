@@ -1,7 +1,13 @@
 import { groupByCategory } from '@/domain/release-group.js';
 import { musicbrainzClient } from '@/services/musicbrainz/client.js';
-import { mapArtist, mapReleaseGroup } from '@/services/musicbrainz/mappers.js';
+import {
+  mapAlbumDetail,
+  mapArtist,
+  mapReleaseGroup,
+  selectRelease,
+} from '@/services/musicbrainz/mappers.js';
 
+/** @typedef {import('@/domain/models.js').AlbumDetail} AlbumDetail */
 /** @typedef {import('@/domain/models.js').Artist} Artist */
 /** @typedef {import('@/domain/models.js').AlbumSection} AlbumSection */
 /**
@@ -9,6 +15,8 @@ import { mapArtist, mapReleaseGroup } from '@/services/musicbrainz/mappers.js';
  * @property {(query: string, options?: { signal?: AbortSignal }) => Promise<Record<string, any>[]>} searchArtists
  * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<Record<string, any>>} getArtist
  * @property {(mbid: string, options?: { signal?: AbortSignal, limit?: number, maxPages?: number }) => Promise<Record<string, any>[]>} getReleaseGroups
+ * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<Record<string, any>>} getReleaseGroup
+ * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<Record<string, any>>} getRelease
  */
 
 /**
@@ -21,9 +29,9 @@ import { mapArtist, mapReleaseGroup } from '@/services/musicbrainz/mappers.js';
  * Implementado:
  *  - searchArtists(query, { signal })       → Promise<Artist[]>
  *  - getArtistDiscography(mbid, { signal }) → Promise<{ artist: Artist, sections: AlbumSection[] }>
+ *  - getAlbumDetail(mbid, { signal })       → Promise<AlbumDetail>
  *
- * Contrato previsto (fases 4–5):
- *  - getAlbumDetail(mbid, { signal })         → Promise<AlbumDetail>
+ * Contrato previsto (fase 5):
  *  - findPreviews({ artistName, albumTitle }) → Promise<Map<string, TrackPreview>>
  *
  * Los modelos de dominio viven en `@/domain/models.js`. Esta fachada siempre
@@ -88,7 +96,38 @@ export function createCatalog({ musicbrainz = musicbrainzClient } = {}) {
     };
   }
 
-  return { searchArtists, getArtistDiscography };
+  /**
+   * Detalle de un álbum: release group + release oficial elegido + tracklist.
+   *
+   * - Pide al cliente el release group crudo (`getReleaseGroup(mbid, options)`) y
+   *   elige el release con `selectRelease(rawGroup)` (oficial más antiguo).
+   * - Si no hay ningún release válido, no se hace la segunda petición y se devuelve
+   *   `mapAlbumDetail(rawGroup, null)` (`tracks: []`, `label: null`).
+   * - Si hay release, pide su detalle con `getRelease(idElegido, options)` usando el
+   *   `id` recortado y devuelve `mapAlbumDetail(rawGroup, rawRelease)`.
+   * - Las peticiones son secuenciales porque la segunda depende del id elegido;
+   *   ambas reciben el mismo `options` (`{ signal }`).
+   * - Errores (incluido el `TypeError` de MBID vacío que lanza `getReleaseGroup` o el
+   *   `TypeError` de `mapAlbumDetail` si el crudo del grupo no es objeto) se propagan
+   *   sin envolver.
+   *
+   * Los parámetros `inc=releases` / `inc=recordings` son responsabilidad del cliente
+   * (`services/musicbrainz/client.js`), no de esta fachada.
+   *
+   * @param {string} mbid MBID del release group.
+   * @param {{ signal?: AbortSignal }} [options]
+   * @returns {Promise<AlbumDetail>}
+   */
+  async function getAlbumDetail(mbid, options = {}) {
+    const rawGroup = await musicbrainz.getReleaseGroup(mbid, options);
+    const release = selectRelease(rawGroup);
+    if (!release) return mapAlbumDetail(rawGroup, null);
+
+    const rawRelease = await musicbrainz.getRelease(String(release.id).trim(), options);
+    return mapAlbumDetail(rawGroup, rawRelease);
+  }
+
+  return { searchArtists, getArtistDiscography, getAlbumDetail };
 }
 
 /** Instancia compartida por las vistas. */

@@ -434,3 +434,154 @@ describe('catalog › integración de getArtistDiscography', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
+
+describe('createCatalog › getAlbumDetail', () => {
+  const RAW_ALBUM_GROUP = {
+    id: 'rg-1',
+    title: 'OK Computer',
+    'primary-type': 'Album',
+    'first-release-date': '1997-05-21',
+    'artist-credit': [{ name: 'Radiohead', artist: { id: 'a-1', name: 'Radiohead' } }],
+    releases: [
+      { id: 'rel-bootleg', status: 'Bootleg', date: '1996' },
+      { id: '  rel-1  ', status: 'Official', date: '1997-05-21' },
+      { id: 'rel-2', status: 'Official', date: '2017-06-23' },
+    ],
+  };
+
+  const RAW_ALBUM_RELEASE = {
+    id: 'rel-1',
+    date: '1997-05-21',
+    'label-info': [{ label: { name: 'Parlophone' } }],
+    media: [
+      { position: 2, tracks: [{ position: 1, title: 'Exit Music (For a Film)', length: 264000 }] },
+      { position: 1, tracks: [{ position: 1, title: 'Airbag', length: 284000 }] },
+    ],
+  };
+
+  const EXPECTED_ALBUM_DETAIL = {
+    mbid: 'rg-1',
+    title: 'OK Computer',
+    artist: { mbid: 'a-1', name: 'Radiohead' },
+    releaseDate: '1997-05-21',
+    type: 'Album',
+    label: 'Parlophone',
+    coverUrl: 'https://coverartarchive.org/release-group/rg-1/front-1200',
+    tracks: [
+      { position: 1, discNumber: 1, title: 'Airbag', durationSeconds: 284 },
+      { position: 1, discNumber: 2, title: 'Exit Music (For a Film)', durationSeconds: 264 },
+    ],
+  };
+
+  /** Fuente de MusicBrainz falsa con los dos métodos que usa getAlbumDetail. */
+  function createFakeAlbumSource({ group = RAW_ALBUM_GROUP, release = RAW_ALBUM_RELEASE } = {}) {
+    const getReleaseGroup = vi.fn().mockResolvedValue(group);
+    const getRelease = vi.fn().mockResolvedValue(release);
+    return {
+      musicbrainz: { getReleaseGroup, getRelease },
+      getReleaseGroup,
+      getRelease,
+    };
+  }
+
+  it('normaliza el álbum, elige el release oficial y pide su detalle', async () => {
+    const { musicbrainz, getReleaseGroup, getRelease } = createFakeAlbumSource();
+
+    const result = await createCatalog({ musicbrainz }).getAlbumDetail('rg-1');
+
+    expect(result).toStrictEqual(EXPECTED_ALBUM_DETAIL);
+    expect(getReleaseGroup).toHaveBeenCalledTimes(1);
+    expect(getReleaseGroup).toHaveBeenCalledWith('rg-1', {});
+    expect(getRelease).toHaveBeenCalledTimes(1);
+    expect(getRelease).toHaveBeenCalledWith('rel-1', {});
+  });
+
+  it('lanza getReleaseGroup antes de getRelease y reenvía las opciones a ambos', async () => {
+    const groupDeferred = deferred();
+    const releaseDeferred = deferred();
+    const getReleaseGroup = vi.fn().mockReturnValueOnce(groupDeferred.promise);
+    const getRelease = vi.fn().mockReturnValueOnce(releaseDeferred.promise);
+    const musicbrainz = { getReleaseGroup, getRelease };
+    const controller = new AbortController();
+
+    const promise = createCatalog({ musicbrainz }).getAlbumDetail('rg-1', {
+      signal: controller.signal,
+    });
+
+    // La segunda petición depende del id elegido: aún no puede lanzarse.
+    expect(getReleaseGroup).toHaveBeenCalledTimes(1);
+    expect(getReleaseGroup).toHaveBeenCalledWith('rg-1', { signal: controller.signal });
+    expect(getRelease).not.toHaveBeenCalled();
+
+    groupDeferred.resolve(RAW_ALBUM_GROUP);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(getRelease).toHaveBeenCalledTimes(1);
+    expect(getRelease).toHaveBeenCalledWith('rel-1', { signal: controller.signal });
+
+    releaseDeferred.resolve(RAW_ALBUM_RELEASE);
+
+    await expect(promise).resolves.toStrictEqual(EXPECTED_ALBUM_DETAIL);
+  });
+
+  it('sin releases no llama a getRelease y devuelve el detalle con tracks vacías', async () => {
+    const group = {
+      id: 'rg-vacio',
+      title: 'Sin lanzamientos',
+      'primary-type': 'EP',
+      'first-release-date': '2000',
+      releases: [],
+    };
+    const { musicbrainz, getReleaseGroup, getRelease } = createFakeAlbumSource({ group });
+
+    const result = await createCatalog({ musicbrainz }).getAlbumDetail('rg-vacio');
+
+    expect(result).toStrictEqual({
+      mbid: 'rg-vacio',
+      title: 'Sin lanzamientos',
+      artist: { mbid: null, name: 'Artista desconocido' },
+      releaseDate: '2000',
+      type: 'EP',
+      label: null,
+      coverUrl: 'https://coverartarchive.org/release-group/rg-vacio/front-1200',
+      tracks: [],
+    });
+    expect(getReleaseGroup).toHaveBeenCalledWith('rg-vacio', {});
+    expect(getRelease).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['getReleaseGroup', 'getRelease'],
+    ['getRelease', 'getReleaseGroup'],
+  ])('propaga el error de %s aunque %s resuelva', async (failing, other) => {
+    const error = new ApiError('La API respondió 503', { status: 503 });
+    const getReleaseGroup = vi.fn();
+    const getRelease = vi.fn();
+    const spies = { getReleaseGroup, getRelease };
+    spies[failing].mockRejectedValue(error);
+    spies[other].mockResolvedValue(
+      failing === 'getReleaseGroup' ? RAW_ALBUM_RELEASE : RAW_ALBUM_GROUP,
+    );
+    const musicbrainz = { getReleaseGroup, getRelease };
+
+    await expect(createCatalog({ musicbrainz }).getAlbumDetail('rg-1')).rejects.toBe(error);
+    if (failing === 'getReleaseGroup') {
+      expect(getRelease).not.toHaveBeenCalled();
+    } else {
+      expect(getRelease).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('rechaza con TypeError si el crudo del release group no es un objeto y no pide release', async () => {
+    const getReleaseGroup = vi.fn().mockResolvedValue(null);
+    const getRelease = vi.fn();
+    const musicbrainz = { getReleaseGroup, getRelease };
+
+    await expect(createCatalog({ musicbrainz }).getAlbumDetail('rg-1')).rejects.toThrow(TypeError);
+    await expect(createCatalog({ musicbrainz }).getAlbumDetail('rg-1')).rejects.toThrow(
+      'mapAlbumDetail: se esperaba un objeto de release group de MusicBrainz',
+    );
+    expect(getRelease).not.toHaveBeenCalled();
+  });
+});
