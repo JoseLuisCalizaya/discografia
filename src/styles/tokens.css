@@ -13,10 +13,12 @@
   --color-border: #e2e8f0;
   --color-text: #0f172a;
   --color-text-muted: #475569;
-  /* #0369a1: contraste AA con texto blanco (5.93:1) y sobre --color-bg (5.67:1). */
+  /* #0369a1: contraste AA con texto blanco (5.93:1) y sobre --color-bg (5.67:1).
+     --color-focus usa el mismo azul: 5.93:1 sobre --color-surface, 5.67:1 sobre
+     --color-bg y 5.42:1 sobre --color-surface-muted (WCAG 2.4.11 >= 3:1). */
   --color-primary: #0369a1;
   --color-primary-contrast: #ffffff;
-  --color-focus: #38bdf8;
+  --color-focus: #0369a1;
   --color-danger: #b91c1c;
 
   --radius-sm: 6px;
