@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { config } from '@/config/index.js';
 import { ApiError } from '@/domain/errors.js';
 import { catalog, createCatalog } from '@/services/catalog.js';
+import { createItunesClient } from '@/services/itunes/client.js';
 import { createMusicBrainzClient } from '@/services/musicbrainz/client.js';
+import itunesSearchFixture from '../../fixtures/itunes-search-songs.json';
 import artistsResponse from '../../fixtures/musicbrainz-artists.json';
 import releaseGroupDetailResponse from '../../fixtures/musicbrainz-release-group.json';
 import releaseGroupsResponse from '../../fixtures/musicbrainz-release-groups.json';
@@ -798,5 +801,95 @@ describe('createCatalog › findPreviews', () => {
         albumTitle: 'OK Computer',
       }),
     ).rejects.toThrow('mapItunesPreviews: se esperaba un array de resultados de iTunes');
+  });
+});
+
+describe('catalog › integración de findPreviews', () => {
+  const DEFAULT_COUNTRY =
+    String(config.defaultMarket ?? '')
+      .trim()
+      .toUpperCase() || 'ES';
+
+  /** Respuesta mínima tipo `fetch` con el status indicado. */
+  function itunesBodyResponse(body, { status = 200 } = {}) {
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      headers: { get: () => null },
+      json: async () => body,
+    };
+  }
+
+  /** Catálogo con el cliente iTunes real y red/limiter/caché simulados. */
+  function createIntegratedItunesCatalog(fetchImpl) {
+    const itunes = createItunesClient({
+      fetchImpl,
+      limiter: { schedule: (task) => task() },
+      cache: { get: () => undefined, set: () => undefined },
+    });
+    return createCatalog({ itunes });
+  }
+
+  it('consulta /search con el término del álbum y devuelve el Map normalizado del fixture', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(itunesBodyResponse(itunesSearchFixture));
+
+    const previews = await createIntegratedItunesCatalog(fetchImpl).findPreviews({
+      artistName: 'Radiohead',
+      albumTitle: 'OK Computer',
+    });
+
+    expect(previews).toBeInstanceOf(Map);
+    expect([...previews.keys()]).toStrictEqual(['airbag', 'paranoid android', 'cancion demo']);
+    expect(previews.get('airbag')).toStrictEqual({
+      previewUrl: 'https://audio-ssl.itunes.apple.com/preview/airbag.m4a',
+      storeUrl: 'https://music.apple.com/es/album/ok-computer/123456789?i=1',
+    });
+    expect(previews.get('paranoid android')).toStrictEqual({
+      previewUrl: 'https://audio-ssl.itunes.apple.com/preview/paranoid-android.m4a',
+      storeUrl: 'https://music.apple.com/es/album/ok-computer/123456789?i=2',
+    });
+    expect(previews.get('cancion demo')).toStrictEqual({
+      previewUrl: 'https://audio-ssl.itunes.apple.com/preview/cancion.m4a',
+      storeUrl: 'https://music.apple.com/es/album/ok-computer/123456789?i=3',
+    });
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const calledUrl = new URL(fetchImpl.mock.calls[0][0]);
+    expect(calledUrl.origin + calledUrl.pathname).toBe('https://itunes.apple.com/search');
+    expect([...calledUrl.searchParams.keys()]).toStrictEqual([
+      'term',
+      'entity',
+      'country',
+      'limit',
+    ]);
+    expect(calledUrl.searchParams.get('term')).toBe('Radiohead OK Computer');
+    expect(calledUrl.searchParams.get('entity')).toBe('song');
+    expect(calledUrl.searchParams.get('country')).toBe(DEFAULT_COUNTRY);
+    expect(calledUrl.searchParams.get('limit')).toBe('25');
+  });
+
+  it('con artista y álbum vacíos devuelve un Map vacío sin tocar la red', async () => {
+    const fetchImpl = vi.fn();
+
+    const previews = await createIntegratedItunesCatalog(fetchImpl).findPreviews({
+      artistName: '  ',
+      albumTitle: '',
+    });
+
+    expect(previews).toBeInstanceOf(Map);
+    expect(previews.size).toBe(0);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('propaga un error HTTP de iTunes como ApiError sin reintentar un 404', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(itunesBodyResponse({}, { status: 404 }));
+
+    await expect(
+      createIntegratedItunesCatalog(fetchImpl).findPreviews({
+        artistName: 'Radiohead',
+        albumTitle: 'OK Computer',
+      }),
+    ).rejects.toMatchObject({ name: 'ApiError', status: 404 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });
