@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, NotFoundError } from '@/domain/errors.js';
 import { renderArtistView } from '@/views/artist-view.js';
 
 const ARTIST_MBID = 'a74b1b7f-71a5-4011-9441-d0b5e4122711';
@@ -244,5 +245,113 @@ describe('renderArtistView › filtros y panel', () => {
       [...panel.querySelectorAll('.album-card__title')].map((node) => node.textContent),
     ).toStrictEqual(['Airbag / How Am I Driving?']);
     expect(getArtistDiscography).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('renderArtistView › vacío, error y MBID ausente', () => {
+  it('muestra la cabecera y el estado vacío si el artista no tiene lanzamientos', async () => {
+    const getArtistDiscography = vi
+      .fn()
+      .mockResolvedValueOnce({ artist: makeArtist(), sections: [] });
+    const root = mount(renderArtistView({ mbid: ARTIST_MBID, catalog: { getArtistDiscography } }));
+    await flushMicrotasks();
+
+    expect(root.querySelector('.loading-state')).toBeNull();
+    expect(root.querySelector('h1#artist-title').textContent).toBe('Radiohead');
+    expect(root.querySelector('.artist-header__summary')).toBeNull();
+
+    const empty = root.querySelector('.empty-state');
+    expect(empty).not.toBeNull();
+    expect(empty.getAttribute('role')).toBe('status');
+    expect(empty.querySelector('.empty-state__title').textContent).toBe('Sin lanzamientos');
+    expect(empty.querySelector('.empty-state__description').textContent).toBe(
+      'Este artista aún no tiene lanzamientos registrados en MusicBrainz.',
+    );
+
+    expect(root.querySelector('.album-filters')).toBeNull();
+    expect(root.querySelector('#album-panel')).toBeNull();
+    expect(root.querySelector('.album-grid')).toBeNull();
+  });
+
+  it('muestra el error y el botón Reintentar vuelve a cargar con un signal nuevo', async () => {
+    const error = new ApiError('La API respondió 503', { status: 503 });
+    const pending = deferred();
+    const getArtistDiscography = vi
+      .fn()
+      .mockRejectedValueOnce(error)
+      .mockReturnValueOnce(pending.promise);
+    const root = mount(renderArtistView({ mbid: ARTIST_MBID, catalog: { getArtistDiscography } }));
+    await flushMicrotasks();
+
+    const alert = root.querySelector('.error-message');
+    expect(alert).not.toBeNull();
+    expect(alert.getAttribute('role')).toBe('alert');
+    expect(alert.querySelector('.error-message__title').textContent).toBe('Servicio no disponible');
+    expect(root.querySelector('.artist-header')).toBeNull();
+    expect(root.querySelector('.album-filters')).toBeNull();
+
+    const firstSignal = getArtistDiscography.mock.calls[0][1].signal;
+    expect(firstSignal.aborted).toBe(false);
+
+    const retry = alert.querySelector('.error-message__retry');
+    expect(retry).not.toBeNull();
+    retry.click();
+
+    // El reintento es inmediato: loading síncrono y nueva petición.
+    expect(root.querySelector('.loading-state')).not.toBeNull();
+    expect(root.querySelector('.error-message')).toBeNull();
+    expect(getArtistDiscography).toHaveBeenCalledTimes(2);
+    expect(getArtistDiscography).toHaveBeenLastCalledWith(ARTIST_MBID, {
+      signal: expect.any(AbortSignal),
+    });
+
+    const secondSignal = getArtistDiscography.mock.calls[1][1].signal;
+    expect(secondSignal).not.toBe(firstSignal);
+    expect(secondSignal.aborted).toBe(false);
+
+    pending.resolve(makeDiscography());
+    await flushMicrotasks();
+
+    expect(root.querySelector('.loading-state')).toBeNull();
+    expect(root.querySelector('.error-message')).toBeNull();
+    expect(root.querySelector('h1#artist-title').textContent).toBe('Radiohead');
+    expect(root.querySelector('.album-filters')).not.toBeNull();
+    expect(root.querySelector('#album-panel')).not.toBeNull();
+  });
+
+  it.each([
+    ['ApiError 404', new ApiError('No encontrado', { status: 404 })],
+    ['NotFoundError', new NotFoundError('Artista no encontrado')],
+  ])('muestra el error sin botón Reintentar con %s', async (_caso, error) => {
+    const getArtistDiscography = vi.fn().mockRejectedValueOnce(error);
+    const root = mount(renderArtistView({ mbid: ARTIST_MBID, catalog: { getArtistDiscography } }));
+    await flushMicrotasks();
+
+    const alert = root.querySelector('.error-message');
+    expect(alert).not.toBeNull();
+    expect(alert.getAttribute('role')).toBe('alert');
+    expect(alert.querySelector('.error-message__title').textContent).toBe('No encontrado');
+    expect(alert.querySelector('.error-message__retry')).toBeNull();
+    expect(root.querySelector('.artist-header')).toBeNull();
+  });
+
+  it('muestra "Artista no encontrado" sin llamar al catálogo si el MBID falta o está en blanco', () => {
+    for (const params of [{}, { mbid: '' }, { mbid: '   ' }]) {
+      document.body.innerHTML = '';
+      const getArtistDiscography = vi.fn();
+      const root = mount(renderArtistView({ ...params, catalog: { getArtistDiscography } }));
+
+      expect(root.classList.contains('view--artist')).toBe(true);
+      expect(root.querySelector('.loading-state')).toBeNull();
+
+      const empty = root.querySelector('.empty-state');
+      expect(empty).not.toBeNull();
+      expect(empty.getAttribute('role')).toBe('status');
+      expect(empty.querySelector('.empty-state__title').textContent).toBe('Artista no encontrado');
+      expect(empty.querySelector('.empty-state__description').textContent).toContain(
+        'identificador',
+      );
+      expect(getArtistDiscography).not.toHaveBeenCalled();
+    }
   });
 });
