@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { config } from '@/config/index.js';
 import { ApiError } from '@/domain/errors.js';
+import { createRecentSearches } from '@/lib/recent-searches.js';
+import { createStorage } from '@/lib/storage.js';
 import { renderHomeView } from '@/views/home-view.js';
 
 /** Espera del debounce configurada por defecto (350 ms). */
@@ -61,9 +63,37 @@ const makeArtist = (overrides = {}) => ({
   ...overrides,
 });
 
+/** `Storage` falso en memoria para probar la persistencia de recientes. */
+function createFakeStorage(initialTerms = []) {
+  const data = new Map();
+  if (initialTerms.length > 0) {
+    data.set('test:recent-searches', JSON.stringify(initialTerms));
+  }
+  return {
+    data,
+    getItem: vi.fn((key) => (data.has(key) ? data.get(key) : null)),
+    setItem: vi.fn((key, value) => {
+      data.set(key, String(value));
+    }),
+    removeItem: vi.fn((key) => {
+      data.delete(key);
+    }),
+  };
+}
+
+/** Crea un `createRecentSearches` real respaldado por un storage falso `test:`. */
+function createFakeRecent(initialTerms = []) {
+  const storage = createFakeStorage(initialTerms);
+  const recentSearches = createRecentSearches({
+    storage: createStorage({ storage, prefix: 'test:' }),
+  });
+  return { recentSearches, storage };
+}
+
 afterEach(() => {
   document.body.innerHTML = '';
   vi.useRealTimers();
+  globalThis.localStorage?.clear();
 });
 
 describe('renderHomeView › estados', () => {
@@ -285,5 +315,146 @@ describe('renderHomeView › carreras y cancelación', () => {
     // La respuesta se ignoró: la vista desmontada se queda con el loading.
     expect(resultsOf(root).querySelector('.artist-results')).toBeNull();
     expect(resultsOf(root).querySelector('.loading-state')).not.toBeNull();
+  });
+});
+
+describe('renderHomeView › búsquedas recientes', () => {
+  it('muestra las búsquedas persistidas al montar y deja el contenedor vacío si no hay', () => {
+    const withTerms = createFakeRecent(['Portishead', 'Radiohead']);
+    const root = mount(
+      renderHomeView({
+        catalog: createFakeCatalog().catalog,
+        recentSearches: withTerms.recentSearches,
+      }),
+    );
+
+    const recent = root.querySelector('.home-view__recent');
+    expect(recent).not.toBeNull();
+    expect(recent.querySelector('.recent-searches')).not.toBeNull();
+    expect(
+      [...recent.querySelectorAll('.recent-searches__term')].map((button) => button.textContent),
+    ).toStrictEqual(['Portishead', 'Radiohead']);
+    expect(recent.querySelector('.recent-searches__clear')).not.toBeNull();
+
+    const withoutTerms = createFakeRecent();
+    const emptyRoot = mount(
+      renderHomeView({
+        catalog: createFakeCatalog().catalog,
+        recentSearches: withoutTerms.recentSearches,
+      }),
+    );
+    const emptyRecent = emptyRoot.querySelector('.home-view__recent');
+    expect(emptyRecent).not.toBeNull();
+    expect(emptyRecent.children).toHaveLength(0);
+    expect(emptyRecent.querySelector('.recent-searches')).toBeNull();
+  });
+
+  it('guarda el término recortado al completar búsquedas con resultados o vacías', async () => {
+    vi.useFakeTimers();
+    const searchArtists = vi.fn().mockResolvedValueOnce([makeArtist()]).mockResolvedValueOnce([]);
+    const { recentSearches, storage } = createFakeRecent();
+    const root = mount(renderHomeView({ catalog: { searchArtists }, recentSearches }));
+
+    typeIn(root, '  Radiohead  ');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(recentSearches.list()).toStrictEqual(['Radiohead']);
+    expect(storage.data.get('test:recent-searches')).toBe(JSON.stringify(['Radiohead']));
+    expect(
+      [...root.querySelectorAll('.recent-searches__term')].map((button) => button.textContent),
+    ).toStrictEqual(['Radiohead']);
+    expect(searchArtists).toHaveBeenNthCalledWith(1, 'Radiohead', {
+      signal: expect.any(AbortSignal),
+    });
+
+    typeIn(root, 'Portishead');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(recentSearches.list()).toStrictEqual(['Portishead', 'Radiohead']);
+    expect(resultsOf(root).querySelector('.empty-state')).not.toBeNull();
+    expect(
+      [...root.querySelectorAll('.recent-searches__term')].map((button) => button.textContent),
+    ).toStrictEqual(['Portishead', 'Radiohead']);
+  });
+
+  it('no guarda el término si la búsqueda falla', async () => {
+    vi.useFakeTimers();
+    const searchArtists = vi
+      .fn()
+      .mockRejectedValue(new ApiError('La API respondió 503', { status: 503 }));
+    const { recentSearches, storage } = createFakeRecent();
+    const root = mount(renderHomeView({ catalog: { searchArtists }, recentSearches }));
+
+    typeIn(root, 'Radiohead');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+
+    expect(resultsOf(root).querySelector('.error-message')).not.toBeNull();
+    expect(recentSearches.list()).toStrictEqual([]);
+    expect(storage.data.has('test:recent-searches')).toBe(false);
+    expect(root.querySelector('.recent-searches')).toBeNull();
+  });
+
+  it('al pulsar un término reciente rellena el input y busca al momento sin debounce', async () => {
+    const { recentSearches } = createFakeRecent(['Portishead']);
+    const searchArtists = vi.fn().mockResolvedValue([makeArtist()]);
+    const root = mount(renderHomeView({ catalog: { searchArtists }, recentSearches }));
+    const input = root.querySelector('.search-bar__input');
+    const termButton = root.querySelector('.recent-searches__term');
+
+    expect(termButton.textContent).toBe('Portishead');
+    termButton.click();
+
+    expect(input.value).toBe('Portishead');
+    expect(searchArtists).toHaveBeenCalledTimes(1);
+    expect(searchArtists).toHaveBeenCalledWith('Portishead', {
+      signal: expect.any(AbortSignal),
+    });
+    expect(resultsOf(root).querySelector('.loading-state')).not.toBeNull();
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(resultsOf(root).querySelector('.artist-results')).not.toBeNull();
+  });
+
+  it('Limpiar vacía el storage y deja el contenedor de recientes vacío', () => {
+    const { recentSearches, storage } = createFakeRecent(['Radiohead', 'Portishead']);
+    const root = mount(
+      renderHomeView({
+        catalog: createFakeCatalog().catalog,
+        recentSearches,
+      }),
+    );
+    const recent = root.querySelector('.home-view__recent');
+    expect(recent.querySelector('.recent-searches')).not.toBeNull();
+
+    recent.querySelector('.recent-searches__clear').click();
+
+    expect(recentSearches.list()).toStrictEqual([]);
+    expect(storage.data.has('test:recent-searches')).toBe(false);
+    expect(recent.children).toHaveLength(0);
+    expect(recent.querySelector('.recent-searches')).toBeNull();
+  });
+
+  it('persiste los términos entre montajes de la vista', async () => {
+    const storage = createFakeStorage();
+    const wrap = () =>
+      createRecentSearches({ storage: createStorage({ storage, prefix: 'test:' }) });
+    const searchArtists = vi.fn().mockResolvedValue([makeArtist()]);
+
+    const first = mount(renderHomeView({ catalog: { searchArtists }, recentSearches: wrap() }));
+    typeIn(first, 'Radiohead');
+    submit(first);
+    await Promise.resolve();
+    await Promise.resolve();
+    first.remove();
+
+    expect(wrap().list()).toStrictEqual(['Radiohead']);
+
+    const second = mount(renderHomeView({ catalog: { searchArtists }, recentSearches: wrap() }));
+    expect(
+      [...second.querySelectorAll('.recent-searches__term')].map((button) => button.textContent),
+    ).toStrictEqual(['Radiohead']);
   });
 });
