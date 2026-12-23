@@ -28,6 +28,9 @@ jobs:
       - name: Analizar con ESLint
         run: npm run lint
 
+      - name: Comprobar tipos
+        run: npm run typecheck
+
       - name: Ejecutar tests
         run: npm test
 

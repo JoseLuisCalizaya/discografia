@@ -7,12 +7,16 @@ import { renderArtistView } from '@/views/artist-view.js';
 import { renderHomeView } from '@/views/home-view.js';
 import { renderNotFoundView } from '@/views/not-found-view.js';
 
-/** Mapa: nombre de ruta → vista. Cada vista devuelve un nodo DOM para `<main>`. */
+/**
+ * Mapa: nombre de ruta → vista. Todas las entradas aceptan `params` y devuelven
+ * el nodo DOM de la vista para `<main>`.
+ * @type {Record<string, (params: Record<string, string>) => HTMLElement>}
+ */
 const VIEWS = {
-  home: renderHomeView,
-  artist: renderArtistView,
-  album: renderAlbumView,
-  'not-found': renderNotFoundView,
+  home: () => renderHomeView(),
+  artist: ({ mbid }) => renderArtistView({ mbid }),
+  album: ({ mbid }) => renderAlbumView({ mbid }),
+  'not-found': () => renderNotFoundView(),
 };
 
 /**
@@ -32,8 +36,8 @@ export function startApp(root) {
 
   const router = createRouter({
     onRouteChange(route) {
-      const render = VIEWS[route.name] ?? renderNotFoundView;
-      main.replaceChildren(render(route.params, route));
+      const render = VIEWS[route.name] ?? VIEWS['not-found'];
+      main.replaceChildren(render(route.params));
       window.scrollTo({ top: 0 });
     },
   });
