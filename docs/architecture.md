@@ -82,9 +82,12 @@
 
 ### Detalle de álbum (`#/album/:mbid`)
 
-1. `catalog.getAlbumDetail(mbid)` obtiene los releases del release group y elige el oficial.
-2. Pide el release con `inc=recordings` y normaliza el tracklist.
-3. `album-detail` + `track-list` lo muestran. Opcionalmente se piden previews a iTunes.
+1. `album-view` muestra `loading-state` y pide `catalog.getAlbumDetail(mbid, { signal })`; cada carga aborta la anterior y descarta respuestas obsoletas (también si la vista ya no está conectada al DOM).
+2. El cliente consulta el release group con `GET /release-group/<mbid>?inc=releases`; `musicbrainz.mappers › selectRelease` elige el release `Official` con fecha más antigua (orden lexicográfico ISO; fallback a los no oficiales y, sin fechas, al primero).
+3. Si hay release elegido, el cliente pide `GET /release/<id>?inc=recordings` (secuencial porque depende del id; ambas pasan por la cola de 1 req/s y reciben el mismo `signal`). Si el grupo no trae `releases`, no se hace la segunda petición.
+4. `musicbrainz.mappers › mapAlbumDetail` normaliza `AlbumDetail` + `Track[]`: portada 1200, artista/sello/fecha/tipo, `length` de milisegundos a `durationSeconds`, pistas ordenadas por disco y posición; `label-info` es opcional.
+5. `album-view` compone `album-detail` (portada con placeholder, título `h1#album-title`, artista enlazado a `#/artist/<mbid>`, meta fecha · tipo traducido · sello) y `track-list` (pistas agrupadas por disco con duración formateada y `empty-state` «Sin pistas»).
+6. Si la petición falla se muestra `error-message` con reintento (salvo 404/`NotFoundError`); un MBID ausente o en blanco muestra `empty-state` «Álbum no encontrado» sin llamar al catálogo. Las previews y enlaces a tiendas pertenecen a la Fase 5.
 
 ## 4. Navegación
 
@@ -130,7 +133,7 @@ Cada vista debe cubrir: **cargando** (`loading-state`), **vacío** (`empty-state
 - Vitest en entorno `node` por defecto; los tests viven en `tests/unit/` replicando la ruta de `src/`.
 - Se prueban primero las piezas puras y la infraestructura: `domain/release-group`, `lib/http` (con `fetch` simulado), `lib/rate-limiter`, `lib/cache`, `utils/format`, `utils/artist-format` y `app/router`.
 - El alias `@/` funciona también en los tests (configurado en `vite.config.js`).
-- **Tests de componentes y vistas (DOM):** el archivo empieza con `// @vitest-environment jsdom` (jsdom es devDependency) y vive en `tests/unit/components/` o `tests/unit/views/` (p. ej. `home-view.test.js`, `artist-view.test.js`). ESLint expone globals de Node y de navegador para todos los tests.
+- **Tests de componentes y vistas (DOM):** el archivo empieza con `// @vitest-environment jsdom` (jsdom es devDependency) y vive en `tests/unit/components/` o `tests/unit/views/` (p. ej. `home-view.test.js`, `artist-view.test.js`, `album-view.test.js`). ESLint expone globals de Node y de navegador para todos los tests.
 
 ## 8. Decisiones registradas
 
