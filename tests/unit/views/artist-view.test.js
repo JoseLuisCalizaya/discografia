@@ -355,3 +355,49 @@ describe('renderArtistView › vacío, error y MBID ausente', () => {
     }
   });
 });
+
+describe('renderArtistView › cancelación y desmontaje', () => {
+  it('ignora la respuesta si la vista se desmonta antes de resolver', async () => {
+    const pending = deferred();
+    const getArtistDiscography = vi.fn().mockReturnValueOnce(pending.promise);
+    const root = mount(renderArtistView({ mbid: ARTIST_MBID, catalog: { getArtistDiscography } }));
+    expect(root.querySelector('.loading-state')).not.toBeNull();
+
+    root.remove();
+    pending.resolve(makeDiscography());
+    await flushMicrotasks();
+
+    expect(root.isConnected).toBe(false);
+    expect(root.querySelector('.artist-header')).toBeNull();
+    expect(root.querySelector('.album-filters')).toBeNull();
+    expect(root.querySelector('#album-panel')).toBeNull();
+    expect(root.querySelector('.loading-state')).not.toBeNull();
+  });
+
+  it('ignora el error si la vista se desmonta antes de rechazar', async () => {
+    const pending = deferred();
+    const getArtistDiscography = vi.fn().mockReturnValueOnce(pending.promise);
+    const root = mount(renderArtistView({ mbid: ARTIST_MBID, catalog: { getArtistDiscography } }));
+
+    root.remove();
+    pending.reject(new ApiError('La API respondió 503', { status: 503 }));
+    await flushMicrotasks();
+
+    expect(root.querySelector('.error-message')).toBeNull();
+    expect(root.querySelector('.loading-state')).not.toBeNull();
+  });
+
+  it('ignora un AbortError sin mostrar el mensaje de error', async () => {
+    const abortError = new Error('The operation was aborted.');
+    abortError.name = 'AbortError';
+    const getArtistDiscography = vi.fn().mockRejectedValueOnce(abortError);
+    const root = mount(renderArtistView({ mbid: ARTIST_MBID, catalog: { getArtistDiscography } }));
+
+    await flushMicrotasks();
+
+    expect(getArtistDiscography).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('.error-message')).toBeNull();
+    expect(root.querySelector('.artist-header')).toBeNull();
+    expect(root.querySelector('.loading-state')).not.toBeNull();
+  });
+});
