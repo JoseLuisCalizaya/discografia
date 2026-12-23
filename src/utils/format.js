@@ -104,3 +104,32 @@ export function formatReleaseYear(value) {
   const match = /^(\d{4})(?:-\d{2}(?:-\d{2})?)?$/.exec(text);
   return match ? match[1] : 'Año desconocido';
 }
+
+/**
+ * Etiquetas en español de los tipos primarios de lanzamiento de MusicBrainz.
+ * @type {Readonly<Record<string, string>>}
+ */
+const RELEASE_TYPE_LABELS = Object.freeze({
+  album: 'Álbum',
+  ep: 'EP',
+  single: 'Sencillo',
+  broadcast: 'Emisión',
+  other: 'Otro',
+});
+
+/**
+ * Etiqueta en español del tipo primario de lanzamiento (`Album` → `Álbum`).
+ *
+ * Normaliza con `trim` y sin distinguir mayúsculas/minúsculas. Si el tipo no es
+ * conocido devuelve el texto recortado tal cual; si falta o queda vacío → `null`.
+ *
+ * @param {string | null | undefined} value
+ * @returns {string | null}
+ */
+export function formatReleaseType(value) {
+  if (!value) return null;
+  const normalized = String(value).trim();
+  if (normalized === '') return null;
+  const key = normalized.toLowerCase();
+  return Object.hasOwn(RELEASE_TYPE_LABELS, key) ? RELEASE_TYPE_LABELS[key] : normalized;
+}

@@ -3,6 +3,7 @@ import {
   formatDuration,
   formatLifeSpan,
   formatReleaseDate,
+  formatReleaseType,
   formatReleaseYear,
   formatTrackCount,
 } from '@/utils/format.js';
@@ -103,5 +104,30 @@ describe('formatReleaseYear', () => {
     ['número', 1997],
   ])('devuelve "Año desconocido" con %s', (_caso, value) => {
     expect(formatReleaseYear(value)).toBe('Año desconocido');
+  });
+});
+
+describe('formatReleaseType', () => {
+  it.each([
+    ['Album', 'Álbum'],
+    ['album', 'Álbum'],
+    ['  album  ', 'Álbum'],
+    ['EP', 'EP'],
+    ['Single', 'Sencillo'],
+    ['Broadcast', 'Emisión'],
+    ['Other', 'Otro'],
+  ])('traduce %j como tipo de lanzamiento', (value, expected) => {
+    expect(formatReleaseType(value)).toBe(expected);
+  });
+
+  it('devuelve los tipos desconocidos recortados tal cual', () => {
+    expect(formatReleaseType('Remix')).toBe('Remix');
+    expect(formatReleaseType('  Soundtrack  ')).toBe('Soundtrack');
+    expect(formatReleaseType('ribbon')).toBe('ribbon');
+    expect(formatReleaseType('constructor')).toBe('constructor');
+  });
+
+  it.each(['', '   ', null, undefined])('devuelve null con %o', (value) => {
+    expect(formatReleaseType(value)).toBeNull();
   });
 });
