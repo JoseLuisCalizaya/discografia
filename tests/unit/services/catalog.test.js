@@ -3,7 +3,9 @@ import { ApiError } from '@/domain/errors.js';
 import { catalog, createCatalog } from '@/services/catalog.js';
 import { createMusicBrainzClient } from '@/services/musicbrainz/client.js';
 import artistsResponse from '../../fixtures/musicbrainz-artists.json';
+import releaseGroupDetailResponse from '../../fixtures/musicbrainz-release-group.json';
 import releaseGroupsResponse from '../../fixtures/musicbrainz-release-groups.json';
+import releaseFixture from '../../fixtures/musicbrainz-release.json';
 
 const RAW_ARTIST = {
   id: 'mbid-1',
@@ -583,5 +585,102 @@ describe('createCatalog › getAlbumDetail', () => {
       'mapAlbumDetail: se esperaba un objeto de release group de MusicBrainz',
     );
     expect(getRelease).not.toHaveBeenCalled();
+  });
+});
+
+describe('catalog › integración de getAlbumDetail', () => {
+  const GROUP_MBID = releaseGroupDetailResponse.id;
+  const RELEASE_MBID = releaseFixture.id;
+
+  const EXPECTED_FIXTURE_DETAIL = {
+    mbid: GROUP_MBID,
+    title: 'OK Computer',
+    artist: {
+      mbid: 'a74b1b7f-71a5-4011-9441-d0b5e4122711',
+      name: 'Radiohead',
+    },
+    releaseDate: '1997-05-21',
+    type: 'Album',
+    label: 'Parlophone',
+    coverUrl: `https://coverartarchive.org/release-group/${GROUP_MBID}/front-1200`,
+    tracks: [
+      { position: 1, discNumber: 1, title: 'Airbag', durationSeconds: 284 },
+      { position: 2, discNumber: 1, title: 'Paranoid Android', durationSeconds: 387 },
+      { position: 1, discNumber: 2, title: 'Exit Music (For a Film)', durationSeconds: 264 },
+      { position: 2, discNumber: 2, title: 'Let Down', durationSeconds: null },
+    ],
+  };
+
+  /** Respuesta mínima tipo `fetch` con el body indicado. */
+  function albumBodyResponse(body) {
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => body,
+    };
+  }
+
+  /** `fetch` simulado que enruta el release group y el release de los fixtures. */
+  function albumFetch({ group = releaseGroupDetailResponse } = {}) {
+    return vi.fn(async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname.endsWith(`/release-group/${GROUP_MBID}`)) return albumBodyResponse(group);
+      if (pathname.endsWith(`/release/${RELEASE_MBID}`)) {
+        return albumBodyResponse(releaseFixture);
+      }
+      throw new Error(`URL inesperada en el test: ${url}`);
+    });
+  }
+
+  it('hace las 2 peticiones con el release oficial elegido y devuelve el AlbumDetail completo', async () => {
+    const fetchImpl = albumFetch();
+
+    const detail = await createIntegratedCatalog(fetchImpl).getAlbumDetail(GROUP_MBID);
+
+    expect(detail).toStrictEqual(EXPECTED_FIXTURE_DETAIL);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    const [groupUrl, releaseUrl] = fetchImpl.mock.calls.map(([url]) => new URL(url));
+
+    expect(groupUrl.origin + groupUrl.pathname).toBe(
+      `https://musicbrainz.org/ws/2/release-group/${GROUP_MBID}`,
+    );
+    expect([...groupUrl.searchParams.keys()]).toStrictEqual(['fmt', 'inc']);
+    expect(groupUrl.searchParams.get('fmt')).toBe('json');
+    expect(groupUrl.searchParams.get('inc')).toBe('releases');
+
+    expect(releaseUrl.origin + releaseUrl.pathname).toBe(
+      `https://musicbrainz.org/ws/2/release/${RELEASE_MBID}`,
+    );
+    expect([...releaseUrl.searchParams.keys()]).toStrictEqual(['fmt', 'inc']);
+    expect(releaseUrl.searchParams.get('fmt')).toBe('json');
+    expect(releaseUrl.searchParams.get('inc')).toBe('recordings');
+  });
+
+  it('rechaza con TypeError y sin tocar la red si el MBID está vacío', async () => {
+    const fetchImpl = vi.fn();
+
+    await expect(createIntegratedCatalog(fetchImpl).getAlbumDetail('   ')).rejects.toThrow(
+      TypeError,
+    );
+    await expect(createIntegratedCatalog(fetchImpl).getAlbumDetail('   ')).rejects.toThrow(
+      'getReleaseGroup: se esperaba un MBID no vacío',
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('con un grupo sin releases solo pide el grupo y devuelve pistas vacías', async () => {
+    const groupWithoutReleases = { ...releaseGroupDetailResponse, releases: [] };
+    const fetchImpl = albumFetch({ group: groupWithoutReleases });
+
+    const detail = await createIntegratedCatalog(fetchImpl).getAlbumDetail(GROUP_MBID);
+
+    expect(detail).toStrictEqual({
+      ...EXPECTED_FIXTURE_DETAIL,
+      label: null,
+      tracks: [],
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });
