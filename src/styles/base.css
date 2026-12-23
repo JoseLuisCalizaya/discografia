@@ -14,7 +14,13 @@ body {
   font-family: var(--font-sans);
   line-height: 1.5;
   color: var(--color-text);
-  background: var(--color-bg);
+  background-color: var(--color-bg);
+  background-image: radial-gradient(
+    60rem 32rem at 50% -8rem,
+    var(--color-bg-glow),
+    transparent 70%
+  );
+  background-repeat: no-repeat;
   -webkit-font-smoothing: antialiased;
 }
 

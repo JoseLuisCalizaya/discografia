@@ -70,6 +70,10 @@
   color: var(--color-text-muted);
 }
 
+.search-bar__input:focus-visible {
+  border-color: var(--color-primary);
+}
+
 /*
  * La «×» nativa de type="search" (Chrome/Safari) se conserva: al pulsarla se
  * limpia el campo, se dispara `input` y la barra llama a onReset. Solo se mejora
@@ -89,11 +93,18 @@
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  transition: filter var(--transition-fast);
+  transition:
+    filter var(--transition-fast),
+    box-shadow var(--transition-fast);
 }
 
 .search-bar__submit:hover {
   filter: brightness(0.92);
+  box-shadow: var(--shadow-action);
+}
+
+.search-bar__submit:focus-visible {
+  box-shadow: var(--shadow-action);
 }
 
 .search-bar__submit:active {
