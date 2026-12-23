@@ -70,6 +70,7 @@ export function renderHomeView({
     controller?.abort();
     controller = null;
     results.replaceChildren();
+    root.classList.add('view--home-idle');
   };
 
   /** @param {string} query */
@@ -80,6 +81,7 @@ export function renderHomeView({
       return;
     }
 
+    root.classList.remove('view--home-idle');
     requestId += 1;
     const currentId = requestId;
     controller?.abort();
@@ -138,20 +140,24 @@ export function renderHomeView({
     recent.replaceChildren(...(node ? [node] : []));
   };
 
-  const root = el('section', { class: 'view view--home', 'aria-labelledby': 'home-title' }, [
-    el('h1', {
-      id: 'home-title',
-      class: 'view__title',
-      text: 'Encuentra todos los álbumes de tu artista',
-    }),
-    el('p', {
-      class: 'view__lead',
-      text: 'Busca un artista y explora su discografía completa: álbumes de estudio, EP, sencillos, discos en vivo y recopilaciones.',
-    }),
-    searchBar,
-    recent,
-    results,
-  ]);
+  const root = el(
+    'section',
+    { class: 'view view--home view--home-idle', 'aria-labelledby': 'home-title' },
+    [
+      el('h1', {
+        id: 'home-title',
+        class: 'view__title',
+        text: 'Encuentra todos los álbumes de tu artista',
+      }),
+      el('p', {
+        class: 'view__lead',
+        text: 'Busca un artista y explora su discografía completa: álbumes de estudio, EP, sencillos, discos en vivo y recopilaciones.',
+      }),
+      searchBar,
+      recent,
+      results,
+    ],
+  );
 
   renderRecent();
   return root;

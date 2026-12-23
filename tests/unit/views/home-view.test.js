@@ -102,6 +102,7 @@ describe('renderHomeView › estados', () => {
     const root = mount(renderHomeView({ catalog }));
 
     expect(root.classList.contains('view--home')).toBe(true);
+    expect(root.classList.contains('view--home-idle')).toBe(true);
     expect(root.querySelector('#home-title').textContent).toBe(
       'Encuentra todos los álbumes de tu artista',
     );
@@ -110,6 +111,28 @@ describe('renderHomeView › estados', () => {
     expect(root.querySelector('form.search-bar[role="search"]')).not.toBeNull();
     expect(resultsOf(root).childElementCount).toBe(0);
     expect(searchArtists).not.toHaveBeenCalled();
+  });
+
+  it('deja de estar en idle al buscar y vuelve a idle al limpiar el campo', async () => {
+    vi.useFakeTimers();
+    const pending = deferred();
+    const searchArtists = vi.fn().mockReturnValueOnce(pending.promise);
+    const root = mount(renderHomeView({ catalog: { searchArtists } }));
+
+    expect(root.classList.contains('view--home-idle')).toBe(true);
+
+    typeIn(root, 'Radiohead');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(root.classList.contains('view--home-idle')).toBe(false);
+    expect(resultsOf(root).querySelector('.loading-state')).not.toBeNull();
+
+    pending.resolve([makeArtist()]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root.classList.contains('view--home-idle')).toBe(false);
+
+    typeIn(root, '');
+    expect(root.classList.contains('view--home-idle')).toBe(true);
+    expect(resultsOf(root).childElementCount).toBe(0);
   });
 
   it('muestra el estado de carga y después las tarjetas de artistas', async () => {

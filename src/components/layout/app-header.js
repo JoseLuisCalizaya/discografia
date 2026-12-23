@@ -2,7 +2,7 @@ import { config } from '@/config/index.js';
 import { el } from '@/lib/dom.js';
 
 /**
- * Cabecera global: marca de la aplicación (enlaza al inicio) y tagline.
+ * Cabecera global: marca de la aplicación (enlaza al inicio).
  * @returns {HTMLElement}
  */
 export function renderAppHeader() {
@@ -12,7 +12,6 @@ export function renderAppHeader() {
         el('span', { class: 'app-header__logo', 'aria-hidden': 'true' }),
         config.appName,
       ]),
-      el('span', { class: 'app-header__tagline' }, 'Todos los álbumes de tu artista'),
     ]),
   ]);
 }

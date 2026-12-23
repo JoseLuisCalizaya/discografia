@@ -67,17 +67,6 @@
   );
 }
 
-.app-header__tagline {
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
-}
-
-@media (max-width: 40rem) {
-  .app-header__tagline {
-    display: none;
-  }
-}
-
 /* ---------- Contenido principal ---------- */
 .app-main {
   flex: 1;

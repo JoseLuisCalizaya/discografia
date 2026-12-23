@@ -43,6 +43,8 @@ describe('startApp', () => {
     expect(skip.textContent).toBe('Saltar al contenido');
 
     expect(header.matches('header.app-header')).toBe(true);
+    expect(header.querySelector('.app-header__brand')).not.toBeNull();
+    expect(header.querySelector('.app-header__tagline')).toBeNull();
     expect(main.matches('main#main.app-main')).toBe(true);
     expect(main.getAttribute('tabindex')).toBe('-1');
     expect(main.querySelector('.view--home')).not.toBeNull();

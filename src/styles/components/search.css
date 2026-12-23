@@ -77,6 +77,41 @@
   display: none;
 }
 
+/* Estado inicial sin búsqueda: héroe y buscador centrados con ancho máximo de 45rem (720px). */
+.view--home-idle {
+  justify-items: center;
+  padding-block-start: clamp(var(--space-8), 10vh, 14vh);
+}
+
+.view--home-idle .view__title,
+.view--home-idle .view__lead,
+.view--home-idle .search-bar,
+.view--home-idle .home-view__recent {
+  inline-size: 100%;
+  max-width: 45rem;
+}
+
+.view--home-idle .view__title,
+.view--home-idle .view__lead {
+  text-align: center;
+}
+
+.view--home-idle .search-bar {
+  justify-self: center;
+}
+
+.view--home-idle .search-bar__label {
+  text-align: center;
+}
+
+.view--home-idle .recent-searches {
+  justify-items: center;
+}
+
+.view--home-idle .recent-searches__list {
+  justify-content: center;
+}
+
 /* ---------- artist-results ---------- */
 
 /*
