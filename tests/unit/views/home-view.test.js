@@ -135,32 +135,6 @@ describe('renderHomeView › estados', () => {
     expect(resultsOf(root).childElementCount).toBe(0);
   });
 
-  it('muestra las sugerencias rápidas y al pulsarlas rellena el input y busca al momento', async () => {
-    const { catalog, searchArtists } = createFakeCatalog(async () => [makeArtist()]);
-    const root = mount(renderHomeView({ catalog }));
-    const buttons = [...root.querySelectorAll('.quick-searches__term')];
-
-    expect(buttons.map((button) => button.textContent)).toStrictEqual([
-      'Radiohead',
-      'Soda Stereo',
-      'Pink Floyd',
-      'Charly García',
-    ]);
-
-    const input = root.querySelector('.search-bar__input');
-    buttons[0].click();
-
-    expect(input.value).toBe('Radiohead');
-    expect(searchArtists).toHaveBeenCalledTimes(1);
-    expect(searchArtists).toHaveBeenCalledWith('Radiohead', { signal: expect.any(AbortSignal) });
-    expect(root.classList.contains('view--home-idle')).toBe(false);
-    expect(resultsOf(root).querySelector('.loading-state')).not.toBeNull();
-
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(resultsOf(root).querySelector('.artist-results')).not.toBeNull();
-  });
-
   it('muestra el estado de carga y después las tarjetas de artistas', async () => {
     vi.useFakeTimers();
     const pending = deferred();

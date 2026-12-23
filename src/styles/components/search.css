@@ -132,7 +132,6 @@
 }
 
 .view--home-idle .search-bar,
-.view--home-idle .quick-searches,
 .view--home-idle .home-view__recent {
   inline-size: 100%;
   max-width: 37.5rem;
@@ -142,71 +141,12 @@
   justify-self: center;
 }
 
-.view--home-idle .quick-searches,
 .view--home-idle .recent-searches {
   justify-items: center;
 }
 
-.view--home-idle .quick-searches__list,
 .view--home-idle .recent-searches__list {
   justify-content: center;
-}
-
-.view--home:not(.view--home-idle) .quick-searches {
-  display: none;
-}
-
-/* ---------- sugerencias rápidas (chips) ---------- */
-
-.quick-searches {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.quick-searches__title {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.quick-searches__list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.quick-searches__item {
-  min-inline-size: 0;
-}
-
-.quick-searches__term {
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  font-size: 0.875rem;
-  cursor: pointer;
-  transition:
-    background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.quick-searches__term:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-}
-
-.quick-searches__term:active {
-  background: var(--color-surface-muted);
 }
 
 /* ---------- artist-results ---------- */

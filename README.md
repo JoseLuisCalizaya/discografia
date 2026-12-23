@@ -2,7 +2,7 @@
 
 Aplicación web que busca un artista y muestra **toda su discografía**: álbumes de estudio, EP, sencillos, discos en vivo y recopilaciones, con portadas, fecha de lanzamiento y tracklist.
 
-> **Estado:** Fase 6 (pulido) completada: búsqueda de artistas con sugerencias rápidas, discografía completa, detalle con tracklist multidisco y previews opcionales de 30 s con iTunes Search, búsquedas recientes persistentes, accesibilidad (enlace «Saltar al contenido», foco AA, `theme-color` claro/oscuro), `checkJs`/typecheck en CI y despliegue manual a GitHub Pages. Proyecto completo; ver [roadmap](#roadmap).
+> **Estado:** Fase 6 (pulido) completada: búsqueda de artistas, discografía completa, detalle con tracklist multidisco y previews opcionales de 30 s con iTunes Search, búsquedas recientes persistentes, accesibilidad (enlace «Saltar al contenido», foco AA, `theme-color` claro/oscuro), `checkJs`/typecheck en CI y despliegue manual a GitHub Pages. Proyecto completo; ver [roadmap](#roadmap).
 
 ## Stack
 
@@ -71,7 +71,7 @@ proyect/
 │   │   └── not-found-view.js     #   cualquier otra ruta
 │   ├── components/               # UI reutilizable, agrupada por dominio
 │   │   ├── layout/               #   app-header, app-footer
-│   │   ├── search/               #   search-bar, artist-results, quick-searches, recent-searches
+│   │   ├── search/               #   search-bar, artist-results, recent-searches
 │   │   ├── artist/               #   artist-header, album-filters, album-grid
 │   │   ├── album/                #   album-card, album-detail, track-list
 │   │   └── ui/                   #   loading-state, empty-state, error-message
@@ -109,7 +109,7 @@ proyect/
 │       ├── app/ · domain/ · lib/ · utils/ # shell, dominio, infraestructura (storage, recientes) y utils
 │       ├── services/             #   client, mappers y fachada catalog (unitarios + integración)
 │       ├── components/ui/        #   loading-state, empty-state, error-message (jsdom)
-│       ├── components/search/    #   search-bar, artist-results, quick-searches, recent-searches (jsdom)
+│       ├── components/search/    #   search-bar, artist-results, recent-searches (jsdom)
 │       ├── components/artist/    #   artist-header, album-filters, album-grid (jsdom)
 │       ├── components/album/     #   album-card, album-detail, track-list con previews (jsdom)
 │       └── views/                #   home/artist/album/not-found: estados, carreras y cancelación (jsdom)
