@@ -1,0 +1,56 @@
+{
+  "id": "c0a1b2c3-4d5e-4f60-8a7b-000000000001",
+  "title": "OK Computer",
+  "primary-type": "Album",
+  "secondary-types": [],
+  "first-release-date": "1997-05-21",
+  "artist-credit": [
+    {
+      "name": "Radiohead",
+      "artist": {
+        "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+        "name": "Radiohead",
+        "sort-name": "Radiohead",
+        "disambiguation": "",
+        "type": "Group"
+      }
+    }
+  ],
+  "releases": [
+    {
+      "id": "d0b2c3d4-5e6f-4071-9b8c-000000000001",
+      "title": "OK Computer",
+      "status": "Bootleg",
+      "date": "1996-01-01",
+      "country": "GB"
+    },
+    {
+      "id": "d0b2c3d4-5e6f-4071-9b8c-000000000002",
+      "title": "OK Computer",
+      "status": "Official",
+      "date": "1997-05-21",
+      "country": "GB"
+    },
+    {
+      "id": "d0b2c3d4-5e6f-4071-9b8c-000000000003",
+      "title": "OK Computer (remaster)",
+      "status": "Official",
+      "date": "2017-06-23",
+      "country": "US"
+    },
+    {
+      "id": "d0b2c3d4-5e6f-4071-9b8c-000000000004",
+      "title": "OK Computer",
+      "status": "Promotion",
+      "date": "1997-05-01",
+      "country": "GB"
+    },
+    {
+      "id": "d0b2c3d4-5e6f-4071-9b8c-000000000005",
+      "title": "OK Computer",
+      "status": "Official",
+      "date": "",
+      "country": "GB"
+    }
+  ]
+}

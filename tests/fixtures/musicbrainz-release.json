@@ -1,0 +1,74 @@
+{
+  "id": "d0b2c3d4-5e6f-4071-9b8c-000000000002",
+  "title": "OK Computer",
+  "status": "Official",
+  "date": "1997-05-21",
+  "country": "GB",
+  "artist-credit": [
+    {
+      "name": "Radiohead",
+      "artist": {
+        "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+        "name": "Radiohead"
+      }
+    }
+  ],
+  "label-info": [
+    {
+      "catalog-number": "CDP 7 46588 2",
+      "label": {
+        "id": "e0c2d3e4-5f60-4712-8a9b-000000000001",
+        "name": "Parlophone"
+      }
+    }
+  ],
+  "media": [
+    {
+      "position": 1,
+      "format": "CD",
+      "track-count": 2,
+      "tracks": [
+        {
+          "position": 1,
+          "title": "Airbag",
+          "length": 284000,
+          "recording": { "id": "f0d3e4f5-6071-4823-9b0c-000000000001", "title": "Airbag" }
+        },
+        {
+          "position": 2,
+          "title": "Paranoid Android",
+          "length": 387000,
+          "recording": {
+            "id": "f0d3e4f5-6071-4823-9b0c-000000000002",
+            "title": "Paranoid Android"
+          }
+        }
+      ]
+    },
+    {
+      "position": 2,
+      "format": "CD",
+      "track-count": 2,
+      "tracks": [
+        {
+          "position": 1,
+          "title": "Exit Music (For a Film)",
+          "length": 264000,
+          "recording": {
+            "id": "f0d3e4f5-6071-4823-9b0c-000000000003",
+            "title": "Exit Music (For a Film)"
+          }
+        },
+        {
+          "position": 2,
+          "title": "",
+          "length": null,
+          "recording": {
+            "id": "f0d3e4f5-6071-4823-9b0c-000000000004",
+            "title": "Let Down"
+          }
+        }
+      ]
+    }
+  ]
+}
