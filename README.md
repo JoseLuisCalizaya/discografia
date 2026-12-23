@@ -2,7 +2,7 @@
 
 Aplicación web que busca un artista y muestra **toda su discografía**: álbumes de estudio, EP, sencillos, discos en vivo y recopilaciones, con portadas, fecha de lanzamiento y tracklist.
 
-> **Estado:** Fase 5 (previews) completada: búsqueda de artistas, discografía completa, detalle del álbum con tracklist multidisco y previews opcionales de 30 s con iTunes Search, botón play/pausa y enlace a Apple Music, además de estados de carga/vacío/error con reintento y cancelación. Lo siguiente es la Fase 6 (pulido); ver [roadmap](#roadmap).
+> **Estado:** Fase 6 (pulido) completada: búsqueda de artistas, discografía completa, detalle con tracklist multidisco y previews opcionales de 30 s con iTunes Search, búsquedas recientes persistentes, accesibilidad (enlace «Saltar al contenido», foco AA, `theme-color` claro/oscuro), `checkJs`/typecheck en CI y despliegue manual a GitHub Pages. Proyecto completo; ver [roadmap](#roadmap).
 
 ## Stack
 
@@ -40,18 +40,22 @@ npm run dev             # http://localhost:5173
 | `npm test` / `npm run test:watch`   | Pruebas unitarias (Vitest)                     |
 | `npm run lint` / `npm run lint:fix` | Analiza (y corrige) con ESLint                 |
 | `npm run format` / `format:check`   | Formatea / verifica con Prettier               |
+| `npm run typecheck`                 | Comprueba tipos (`checkJs` sobre `src/`)       |
 
 ## Estructura del proyecto
 
 ```text
 proyect/
-├── .github/workflows/ci.yml      # CI: formato, lint, tests y build
+├── .github/workflows/
+│   ├── ci.yml                    # CI: formato, lint, typecheck, tests y build
+│   └── deploy.yml                # Deploy manual a GitHub Pages (workflow_dispatch)
 ├── .vscode/extensions.json       # Extensiones recomendadas del editor
 ├── docs/
 │   ├── architecture.md           # Capas, reglas de dependencia y flujo de datos
 │   ├── api-sources.md            # Endpoints, límites y decisiones sobre las APIs
 │   └── decisions/                # ADRs (registro de decisiones de arquitectura)
 ├── public/
+│   ├── .nojekyll                 # Evita que GitHub Pages procese el sitio con Jekyll
 │   └── favicon.svg               # Recursos que se copian tal cual a dist/
 ├── src/
 │   ├── main.js                   # Punto de entrada: importa estilos y arranca la app
@@ -67,7 +71,7 @@ proyect/
 │   │   └── not-found-view.js     #   cualquier otra ruta
 │   ├── components/               # UI reutilizable, agrupada por dominio
 │   │   ├── layout/               #   app-header, app-footer
-│   │   ├── search/               #   search-bar, artist-results
+│   │   ├── search/               #   search-bar, artist-results, recent-searches
 │   │   ├── artist/               #   artist-header, album-filters, album-grid
 │   │   ├── album/                #   album-card, album-detail, track-list
 │   │   └── ui/                   #   loading-state, empty-state, error-message
@@ -87,6 +91,7 @@ proyect/
 │   │   ├── rate-limiter.js       #   Cola secuencial (MusicBrainz 1 req/s, iTunes 1/3 s)
 │   │   ├── cache.js              #   Caché en memoria con TTL
 │   │   ├── debounce.js           #   Debounce para el buscador
+│   │   ├── recent-searches.js    #   Historial persistente acotado (últimas 5 búsquedas)
 │   │   ├── storage.js            #   localStorage seguro (JSON + try/catch)
 │   │   └── dom.js                #   Helper `el()` para crear DOM sin innerHTML
 │   ├── utils/
@@ -101,13 +106,13 @@ proyect/
 ├── tests/
 │   ├── fixtures/                 # Respuestas de API adaptadas (artistas, discografía, detalle de álbum y previews de iTunes)
 │   └── unit/                     # Tests espejo de src/
-│       ├── app/ · domain/ · lib/ · utils/
+│       ├── app/ · domain/ · lib/ · utils/ # shell, dominio, infraestructura (storage, recientes) y utils
 │       ├── services/             #   client, mappers y fachada catalog (unitarios + integración)
 │       ├── components/ui/        #   loading-state, empty-state, error-message (jsdom)
-│       ├── components/search/    #   search-bar, artist-results (jsdom)
+│       ├── components/search/    #   search-bar, artist-results, recent-searches (jsdom)
 │       ├── components/artist/    #   artist-header, album-filters, album-grid (jsdom)
 │       ├── components/album/     #   album-card, album-detail, track-list con previews (jsdom)
-│       └── views/                #   home-view, artist-view, album-view: estados, carreras y cancelación (jsdom)
+│       └── views/                #   home/artist/album/not-found: estados, carreras y cancelación (jsdom)
 ├── .editorconfig
 ├── .env.example                  # Variables VITE_* documentadas
 ├── .gitignore
@@ -115,8 +120,8 @@ proyect/
 ├── .prettierrc.json
 ├── eslint.config.js
 ├── index.html                    # Documento único; solo contiene #app y el script de entrada
-├── jsconfig.json                 # Alias @/* → src/* para el editor
 ├── package.json
+├── tsconfig.json                 # checkJs + alias @/* → src/* (npm run typecheck)
 └── vite.config.js                # Alias @, base relativa y configuración de Vitest
 ```
 
@@ -160,7 +165,7 @@ Reglas de dependencia (detalle en [`docs/architecture.md`](docs/architecture.md)
 - [x] **Fase 3 — Vista de artista:** `artist-view` conectada a `catalog.getArtistDiscography` con cabecera, pestañas por categoría (estudio / EP / sencillos / en vivo / recopilaciones / otros), rejilla de álbumes con portadas de Cover Art Archive y placeholders, estados de carga/vacío/error con reintento y tests jsdom.
 - [x] **Fase 4 — Detalle de álbum:** `album-view` conectada a `catalog.getAlbumDetail`, selección del release oficial más antiguo, cabecera `album-detail` (portada 1200 con placeholder, artista enlazado, fecha/tipo/sello), `track-list` multidisco con duraciones formateadas, estados de carga/vacío/error con reintento y tests jsdom.
 - [x] **Fase 5 — Previews (opcional):** `catalog.findPreviews` con cliente/mapper de iTunes (cola propia de 1 req/3 s y caché), `normalizeTrackTitle` para cruzar títulos, carga no bloqueante y silenciosa en `album-view`, botón play/pausa con audio de 30 s y enlace a Apple Music en `track-list`, estilos y tests jsdom.
-- [ ] **Fase 6 — Pulido:** estados de carga/error/vacío, accesibilidad, responsive, caché persistente y despliegue.
+- [x] **Fase 6 — Pulido:** accesibilidad (enlace «Saltar al contenido», `main` enfocable, contraste de foco AA en claro/oscuro, `theme-color` claro/oscuro, tamaño táctil de previews), búsquedas recientes persistentes en `localStorage` (`createRecentSearches`, componente `recent-searches` y estilos), `checkJs` con TypeScript en CI (`tsconfig.json`, `npm run typecheck`), workflow manual de despliegue a GitHub Pages y tests de shell/app/storage/recientes.
 
 ## Despliegue
 

@@ -48,7 +48,7 @@
 | `utils/`      | nada (JS puro)                                         | DOM, `lib/`, `services/`        |
 | `lib/`        | `domain/errors.js`, `config/`                          | `services/`, `components/`      |
 | `services/`   | `lib/`, `domain/`, `config/`                           | `components/`, `views/`, `app/` |
-| `components/` | `lib/dom.js`, `utils/`, `config/`                      | `services/` directamente        |
+| `components/` | `lib/`, `components/`, `utils/`, `config/`             | `services/` directamente        |
 | `views/`      | `components/`, `services/catalog.js`, `utils/`, `lib/` | `services/musicbrainz` directo  |
 | `app/`        | `views/`, `components/layout/`, `lib/dom.js`           | `services/`                     |
 
@@ -69,7 +69,8 @@
    - `artist-results` con los candidatos (avatar/monograma, nombre, tipo, país, años y desambiguación) si hay artistas,
    - `empty-state` si la lista viene vacía,
    - `error-message` con botón «Reintentar» si falla (red, 429, 5xx; 404 no ofrece reintento).
-6. Al elegir un candidato se navega a `#/artist/<mbid>`.
+6. Una búsqueda con éxito (resultados o vacío) guarda el término recortado en `createRecentSearches` (`localStorage`, máximo 5, sin duplicados case-insensitive); `home-view` pinta `recent-searches` bajo el buscador si hay términos. Pulsar un término rellena el input y relanza `runSearch` al momento (sin debounce); «Limpiar» vacía el historial. Si la búsqueda falla, se aborta o la vista se desmonta, el término no se guarda.
+7. Al elegir un candidato se navega a `#/artist/<mbid>`.
 
 ### Discografía (`#/artist/:mbid`)
 
@@ -103,15 +104,17 @@ Router por hash en `app/router.js` (funciona en hosting estático sin configurac
 
 `parseHash()` tolera URLs mal codificadas y parámetros de consulta (`#/artist/:mbid?tab=singles`).
 
+El shell incluye un enlace «Saltar al contenido» (`a.skip-link[href="#main"]`) antes de la cabecera y un `main#main[tabindex="-1"]`. Como el router usa el hash, el clic del enlace intercepta la navegación (`preventDefault()`) y mueve el foco a `main` sin cambiar `location.hash` ni disparar `not-found`.
+
 ## 5. Estrategia de red
 
-| Mecanismo     | Dónde                   | Detalle                                                                                                        |
-| ------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Rate limiting | `lib/rate-limiter.js`   | Cola secuencial: MusicBrainz 1 req/s (1100 ms), iTunes 1 req/3 s                                               |
-| Reintentos    | `lib/http.js`           | Backoff exponencial en red, 429 y 5xx; respeta `Retry-After`. MusicBrainz: 4 reintentos, base 1 s (503 «busy») |
-| Caché         | `lib/cache.js`          | En memoria con TTL de 10 min, clave = URL completa                                                             |
-| Cancelación   | `fetchJson({ signal })` | `AbortController` en las vistas para descartar peticiones obsoletas                                            |
-| Persistencia  | `lib/storage.js`        | Solo preferencias y búsquedas recientes (nunca catálogo completo)                                              |
+| Mecanismo     | Dónde                                       | Detalle                                                                                                                   |
+| ------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Rate limiting | `lib/rate-limiter.js`                       | Cola secuencial: MusicBrainz 1 req/s (1100 ms), iTunes 1 req/3 s                                                          |
+| Reintentos    | `lib/http.js`                               | Backoff exponencial en red, 429 y 5xx; respeta `Retry-After`. MusicBrainz: 4 reintentos, base 1 s (503 «busy»)            |
+| Caché         | `lib/cache.js`                              | En memoria con TTL de 10 min, clave = URL completa                                                                        |
+| Cancelación   | `fetchJson({ signal })`                     | `AbortController` en las vistas para descartar peticiones obsoletas                                                       |
+| Persistencia  | `lib/storage.js` · `lib/recent-searches.js` | Últimas 5 búsquedas en `localStorage` (dedupe case-insensitive, fallback silencioso; nunca catálogo ni respuestas de API) |
 
 Reglas de la API que hay que respetar siempre:
 
@@ -132,9 +135,11 @@ Cada vista debe cubrir: **cargando** (`loading-state`), **vacío** (`empty-state
 ## 7. Pruebas
 
 - Vitest en entorno `node` por defecto; los tests viven en `tests/unit/` replicando la ruta de `src/`.
-- Se prueban primero las piezas puras y la infraestructura: `domain/release-group`, `lib/http` (con `fetch` simulado), `lib/rate-limiter`, `lib/cache`, `lib/text`, `utils/format`, `utils/artist-format`, `services/itunes` y `app/router`.
+- Se prueban primero las piezas puras y la infraestructura: `domain/release-group`, `lib/http` (con `fetch` simulado), `lib/rate-limiter`, `lib/cache`, `lib/abort`, `lib/text`, `lib/storage`, `lib/recent-searches`, `utils/format`, `utils/artist-format`, `services/itunes` y `app/router`.
 - El alias `@/` funciona también en los tests (configurado en `vite.config.js`).
+- **Shell y accesibilidad:** `tests/unit/app/app.test.js` cubre el skip link (enfoca `main` sin cambiar el hash ni navegar a `not-found`), la estructura header/main/footer y el cambio a ruta desconocida; `not-found-view.test.js` cubre la vista.
 - **Tests de componentes y vistas (DOM):** el archivo empieza con `// @vitest-environment jsdom` (jsdom es devDependency) y vive en `tests/unit/components/` o `tests/unit/views/` (p. ej. `home-view.test.js`, `artist-view.test.js`, `album-view.test.js`). ESLint expone globals de Node y de navegador para todos los tests.
+- **Typecheck:** `npm run typecheck` ejecuta `tsc -p tsconfig.json` (`allowJs` + `checkJs` + `noEmit` sobre `src/**/*.js`, `types: ["vite/client"]` y alias `@/*`); los tests JS no se typechequean. CI lo ejecuta entre `lint` y `test`.
 
 ## 8. Decisiones registradas
 
