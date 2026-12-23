@@ -87,7 +87,8 @@
 3. Si hay release elegido, el cliente pide `GET /release/<id>?inc=recordings` (secuencial porque depende del id; ambas pasan por la cola de 1 req/s y reciben el mismo `signal`). Si el grupo no trae `releases`, no se hace la segunda petición.
 4. `musicbrainz.mappers › mapAlbumDetail` normaliza `AlbumDetail` + `Track[]`: portada 1200, artista/sello/fecha/tipo, `length` de milisegundos a `durationSeconds`, pistas ordenadas por disco y posición; `label-info` es opcional.
 5. `album-view` compone `album-detail` (portada con placeholder, título `h1#album-title`, artista enlazado a `#/artist/<mbid>`, meta fecha · tipo traducido · sello) y `track-list` (pistas agrupadas por disco con duración formateada y `empty-state` «Sin pistas»).
-6. Si la petición falla se muestra `error-message` con reintento (salvo 404/`NotFoundError`); un MBID ausente o en blanco muestra `empty-state` «Álbum no encontrado» sin llamar al catálogo. Las previews y enlaces a tiendas pertenecen a la Fase 5.
+6. Si la petición falla se muestra `error-message` con reintento (salvo 404/`NotFoundError`); un MBID ausente o en blanco muestra `empty-state` «Álbum no encontrado» sin llamar al catálogo.
+7. Tras pintar el detalle, `album-view` lanza en segundo plano `catalog.findPreviews({ artistName, albumTitle }, { signal })` (solo si hay pistas y el catálogo expone el método). El cliente iTunes consulta `GET /search?term=<artista>+<álbum>&entity=song&country=<cc>&limit=25` con su propia cola de 1 req/3 s y caché; `itunes.mappers › mapItunesPreviews` devuelve un `Map<string, TrackPreview>` indexado por `lib/text.js › normalizeTrackTitle(trackName)`. Si llega un `Map` no vacío, `album-view` sustituye solo `track-list`; `track-list` pinta botón ▶/⏸ (`new Audio`, un clip a la vez, `ended`/error → ▶) y enlace a Apple Music (`storeUrl`, `target="_blank"` + `rel="noopener noreferrer"`). Cualquier fallo de iTunes se ignora: las previews son opcionales.
 
 ## 4. Navegación
 
@@ -115,7 +116,7 @@ Router por hash en `app/router.js` (funciona en hosting estático sin configurac
 Reglas de la API que hay que respetar siempre:
 
 - **MusicBrainz:** máximo 1 petición por segundo por IP; ante `503` reintentar con espera (la API tiene límite global y a veces está saturada).
-- **iTunes:** ~20 peticiones por minuto por IP; cachear y no pedir por cada tecla.
+- **iTunes:** ~20 peticiones por minuto por IP; cachear y no pedir por cada tecla. En la Fase 5 solo se usa `search?entity=song` para previews opcionales; un fallo de iTunes no rompe el detalle del álbum.
 - **Cover Art Archive:** las portadas se usan por URL; si responde 404 se muestra un placeholder local.
 
 ## 6. Manejo de errores
@@ -131,7 +132,7 @@ Cada vista debe cubrir: **cargando** (`loading-state`), **vacío** (`empty-state
 ## 7. Pruebas
 
 - Vitest en entorno `node` por defecto; los tests viven en `tests/unit/` replicando la ruta de `src/`.
-- Se prueban primero las piezas puras y la infraestructura: `domain/release-group`, `lib/http` (con `fetch` simulado), `lib/rate-limiter`, `lib/cache`, `utils/format`, `utils/artist-format` y `app/router`.
+- Se prueban primero las piezas puras y la infraestructura: `domain/release-group`, `lib/http` (con `fetch` simulado), `lib/rate-limiter`, `lib/cache`, `lib/text`, `utils/format`, `utils/artist-format`, `services/itunes` y `app/router`.
 - El alias `@/` funciona también en los tests (configurado en `vite.config.js`).
 - **Tests de componentes y vistas (DOM):** el archivo empieza con `// @vitest-environment jsdom` (jsdom es devDependency) y vive en `tests/unit/components/` o `tests/unit/views/` (p. ej. `home-view.test.js`, `artist-view.test.js`, `album-view.test.js`). ESLint expone globals de Node y de navegador para todos los tests.
 

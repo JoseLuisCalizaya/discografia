@@ -70,6 +70,7 @@ Notas:
 - `previewUrl` da un clip AAC de ~30 s.
 - `lookup?entity=album` devuelve las colecciones del artista en **una sola petición** (hasta 200), pero sin distinguir bien single/EP/recopilación y depende de la tienda.
 - Términos de Apple: metadatos, artwork y previews se usan para promocionar el contenido de la tienda; incluir un enlace a Apple Music en el detalle del álbum.
+- **Fase 5 (implementado):** el único endpoint consumido es `search?entity=song` (previews de las pistas). `country` usa `config.defaultMarket` (ES por defecto), `limit` 25 (acotado 1..200), `term` = `artista álbum`. Las previews son opcionales: si iTunes falla o no hay resultados, el detalle del álbum sigue funcionando; cada pista con preview enlaza a `trackViewUrl` como `storeUrl` (Apple Music). `buscar artista` y `lookup?entity=album`/artwork quedan como previsión futura (portada de respaldo).
 
 ## Pruebas realizadas (21-dic-2026, artista: Radiohead)
 

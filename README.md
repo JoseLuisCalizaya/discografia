@@ -2,7 +2,7 @@
 
 Aplicación web que busca un artista y muestra **toda su discografía**: álbumes de estudio, EP, sencillos, discos en vivo y recopilaciones, con portadas, fecha de lanzamiento y tracklist.
 
-> **Estado:** Fase 4 (detalle de álbum) completada: búsqueda de artistas, discografía completa y detalle del álbum con portada, metadatos, tracklist multidisco, estados de carga/vacío/error con reintento y cancelación. Lo siguiente es la Fase 5 (previews de 30 s con iTunes); ver [roadmap](#roadmap).
+> **Estado:** Fase 5 (previews) completada: búsqueda de artistas, discografía completa, detalle del álbum con tracklist multidisco y previews opcionales de 30 s con iTunes Search, botón play/pausa y enlace a Apple Music, además de estados de carga/vacío/error con reintento y cancelación. Lo siguiente es la Fase 6 (pulido); ver [roadmap](#roadmap).
 
 ## Stack
 
@@ -72,9 +72,9 @@ proyect/
 │   │   ├── album/                #   album-card, album-detail, track-list
 │   │   └── ui/                   #   loading-state, empty-state, error-message
 │   ├── services/                 # Única capa que habla con APIs externas
-│   │   ├── catalog.js            #   Fachada para las vistas (searchArtists, getArtistDiscography, getAlbumDetail)
+│   │   ├── catalog.js            #   Fachada para las vistas (searchArtists, getArtistDiscography, getAlbumDetail, findPreviews)
 │   │   ├── musicbrainz/          #   client (peticiones + caché + rate limit) + mappers (respuesta → dominio)
-│   │   ├── itunes/               #   client + mappers (previews y portadas)
+│   │   ├── itunes/               #   client + mappers (previews de 30 s; artwork de respaldo futuro)
 │   │   └── coverart/             #   URLs de portadas del Cover Art Archive
 │   ├── domain/                   # Lógica de negocio pura y testeable (sin DOM ni fetch)
 │   │   ├── models.js             #   Typedefs de dominio (Artist, ReleaseGroup, …)
@@ -82,6 +82,7 @@ proyect/
 │   │   └── errors.js             #   AppError, ApiError, NotFoundError
 │   ├── lib/                      # Infraestructura reutilizable y agnóstica del dominio
 │   │   ├── abort.js              #   isAbortError compartido entre vistas
+│   │   ├── text.js               #   normalizeTrackTitle para cruzar títulos MusicBrainz/iTunes
 │   │   ├── http.js               #   fetch con reintentos, Retry-After y cancelación (AbortSignal)
 │   │   ├── rate-limiter.js       #   Cola secuencial (MusicBrainz 1 req/s, iTunes 1/3 s)
 │   │   ├── cache.js              #   Caché en memoria con TTL
@@ -98,14 +99,14 @@ proyect/
 │       ├── layout.css            # Estructura global y layout
 │       └── components/           # Estilos por dominio: search, artist, album, ui
 ├── tests/
-│   ├── fixtures/                 # Respuestas de API adaptadas (artistas, discografía y detalle de álbum)
+│   ├── fixtures/                 # Respuestas de API adaptadas (artistas, discografía, detalle de álbum y previews de iTunes)
 │   └── unit/                     # Tests espejo de src/
 │       ├── app/ · domain/ · lib/ · utils/
 │       ├── services/             #   client, mappers y fachada catalog (unitarios + integración)
 │       ├── components/ui/        #   loading-state, empty-state, error-message (jsdom)
 │       ├── components/search/    #   search-bar, artist-results (jsdom)
 │       ├── components/artist/    #   artist-header, album-filters, album-grid (jsdom)
-│       ├── components/album/     #   album-card, album-detail, track-list (jsdom)
+│       ├── components/album/     #   album-card, album-detail, track-list con previews (jsdom)
 │       └── views/                #   home-view, artist-view, album-view: estados, carreras y cancelación (jsdom)
 ├── .editorconfig
 ├── .env.example                  # Variables VITE_* documentadas
@@ -158,7 +159,7 @@ Reglas de dependencia (detalle en [`docs/architecture.md`](docs/architecture.md)
 - [x] **Fase 2b — Buscador (UI):** `search-bar` con debounce y envío inmediato, `artist-results`, `home-view` conectada a `catalog.searchArtists` (carga, resultados, vacío, error con reintento, cancelación y carreras) y `formatLifeSpan`, con estilos y tests jsdom.
 - [x] **Fase 3 — Vista de artista:** `artist-view` conectada a `catalog.getArtistDiscography` con cabecera, pestañas por categoría (estudio / EP / sencillos / en vivo / recopilaciones / otros), rejilla de álbumes con portadas de Cover Art Archive y placeholders, estados de carga/vacío/error con reintento y tests jsdom.
 - [x] **Fase 4 — Detalle de álbum:** `album-view` conectada a `catalog.getAlbumDetail`, selección del release oficial más antiguo, cabecera `album-detail` (portada 1200 con placeholder, artista enlazado, fecha/tipo/sello), `track-list` multidisco con duraciones formateadas, estados de carga/vacío/error con reintento y tests jsdom.
-- [ ] **Fase 5 — Previews (opcional):** previews de 30 s con iTunes Search y enlace a la tienda.
+- [x] **Fase 5 — Previews (opcional):** `catalog.findPreviews` con cliente/mapper de iTunes (cola propia de 1 req/3 s y caché), `normalizeTrackTitle` para cruzar títulos, carga no bloqueante y silenciosa en `album-view`, botón play/pausa con audio de 30 s y enlace a Apple Music en `track-list`, estilos y tests jsdom.
 - [ ] **Fase 6 — Pulido:** estados de carga/error/vacío, accesibilidad, responsive, caché persistente y despliegue.
 
 ## Despliegue
