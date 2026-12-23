@@ -61,7 +61,7 @@
 
 ### Búsqueda de artista (`#/`)
 
-1. `search-bar` aplica `debounce` (350 ms) y llama a `onSearch(term)` con el término recortado (mínimo 2 caracteres); si el término baja de 2 caracteres cancela el debounce y llama a `onReset()`. Enter o el botón «Buscar» lanzan la búsqueda al momento.
+1. `search-bar` aplica `debounce` (350 ms) y llama a `onSearch(term)` con el término recortado (mínimo 2 caracteres); si el término baja de 2 caracteres cancela el debounce y llama a `onReset()`. Enter o el botón «Buscar» lanzan la búsqueda al momento. La etiqueta del campo queda solo para lectores de pantalla (`.sr-only`) y el input lleva un icono de lupa decorativo. En estado idle, `home-view` muestra los chips de `quick-searches` («Prueba con»: Radiohead, Soda Stereo, Pink Floyd, Charly García) que rellenan el input y lanzan `runSearch` con un clic; se ocultan fuera de idle.
 2. `home-view` muestra `loading-state` y llama a `catalog.searchArtists(term, { signal })`; cada búsqueda aborta la anterior con `AbortController` y un contador de petición descarta respuestas obsoletas (también si la vista ya no está conectada al DOM).
 3. `catalog` delega en `musicbrainz.client.searchArtists`, que pasa por `fetchJson` + rate limiter + caché.
 4. `musicbrainz.mappers › mapArtist` normaliza la respuesta a `Artist[]`.
