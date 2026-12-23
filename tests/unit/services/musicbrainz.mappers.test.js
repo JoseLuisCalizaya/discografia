@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createMusicBrainzClient } from '@/services/musicbrainz/client.js';
-import { mapArtist, mapReleaseGroup } from '@/services/musicbrainz/mappers.js';
+import { mapArtist, mapReleaseGroup, selectRelease } from '@/services/musicbrainz/mappers.js';
 import artistsResponse from '../../fixtures/musicbrainz-artists.json';
+import releaseGroupDetailResponse from '../../fixtures/musicbrainz-release-group.json';
 import releaseGroupsResponse from '../../fixtures/musicbrainz-release-groups.json';
 
 /**
@@ -527,5 +528,99 @@ describe('mapReleaseGroup › robustez', () => {
     expect(raw).toStrictEqual(before);
     expect(first).not.toBe(raw);
     expect(second).not.toBe(first);
+  });
+});
+
+/** Release group crudo mínimo con la lista de releases indicada. */
+const rawGroupWithReleases = (releases) => ({ id: 'rg-1', title: 'Álbum', releases });
+
+describe('selectRelease', () => {
+  it('en el fixture elige el Official con fecha más antigua e ignora el resto', () => {
+    const selected = selectRelease(releaseGroupDetailResponse);
+
+    expect(selected).toBe(releaseGroupDetailResponse.releases[1]);
+    expect(selected).toStrictEqual({
+      id: 'd0b2c3d4-5e6f-4071-9b8c-000000000002',
+      title: 'OK Computer',
+      status: 'Official',
+      date: '1997-05-21',
+      country: 'GB',
+    });
+  });
+
+  it('prioriza Official (sin distinguir mayúsculas/espacios) y cae a los no oficiales si no hay', () => {
+    const raw = rawGroupWithReleases([
+      { id: 'bootleg', status: 'Bootleg', date: '1990' },
+      { id: 'promo', status: 'Promotion', date: '1991' },
+      { id: 'official', status: ' official ', date: '2000' },
+    ]);
+    expect(selectRelease(raw).id).toBe('official');
+
+    const noOfficial = rawGroupWithReleases([
+      { id: 'promo-tarde', status: 'Promotion', date: '2005' },
+      { id: 'bootleg-pronto', status: 'Bootleg', date: '1995' },
+    ]);
+    expect(selectRelease(noOfficial).id).toBe('bootleg-pronto');
+  });
+
+  it('ordena fechas parciales lexicográficamente y conserva el orden de la API en empates', () => {
+    const raw = rawGroupWithReleases([
+      { id: 'dia', status: 'Official', date: '1997-05-21' },
+      { id: 'anio', status: 'Official', date: '1997' },
+      { id: 'mes', status: 'Official', date: '1997-05' },
+    ]);
+    expect(selectRelease(raw).id).toBe('anio');
+
+    const tied = rawGroupWithReleases([
+      { id: 'primero', status: 'Official', date: '2000-01-01' },
+      { id: 'segundo', status: 'Official', date: '2000-01-01' },
+    ]);
+    expect(selectRelease(tied).id).toBe('primero');
+  });
+
+  it('ignora fechas vacías o ausentes y usa el primer candidato si ninguno tiene fecha', () => {
+    const mixed = rawGroupWithReleases([
+      { id: 'sin-fecha', status: 'Official', date: '   ' },
+      { id: 'con-fecha', status: 'Official', date: '1999' },
+      { id: 'otra-sin-fecha', status: 'Official', date: null },
+    ]);
+    expect(selectRelease(mixed).id).toBe('con-fecha');
+
+    const undated = rawGroupWithReleases([
+      { id: 'primero', status: 'Official' },
+      { id: 'segundo', status: 'Official', date: '' },
+    ]);
+    expect(selectRelease(undated).id).toBe('primero');
+  });
+
+  it('ignora entradas mal formadas y no muta el array original', () => {
+    const releases = [
+      null,
+      'no-es-un-release',
+      [],
+      { id: '   ', status: 'Official', date: '1990' },
+      { status: 'Official', date: '1991' },
+      { id: 'valido', status: 'Official', date: '2000' },
+    ];
+    const raw = rawGroupWithReleases(releases);
+    const before = structuredClone(raw);
+
+    const selected = selectRelease(raw);
+
+    expect(selected).toBe(releases[5]);
+    expect(raw).toStrictEqual(before);
+  });
+
+  it('devuelve null si releases falta o no es un array', () => {
+    expect(selectRelease({ id: 'rg-1' })).toBeNull();
+    expect(selectRelease({ id: 'rg-1', releases: null })).toBeNull();
+    expect(selectRelease({ id: 'rg-1', releases: 'texto' })).toBeNull();
+    expect(selectRelease(rawGroupWithReleases([]))).toBeNull();
+  });
+
+  it('devuelve null si el release group no es un objeto válido', () => {
+    for (const invalid of [null, undefined, [], 'texto', 42]) {
+      expect(selectRelease(invalid)).toBeNull();
+    }
   });
 });

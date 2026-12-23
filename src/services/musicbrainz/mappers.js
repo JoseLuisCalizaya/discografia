@@ -8,11 +8,12 @@ import { getCoverUrl } from '@/services/coverart/client.js';
  * `artist-credit`, `life-span`, …). Todo eso se traduce aquí.
  *
  * Implementados:
- *  - mapArtist(raw)       → Artist (Paso 2)
- *  - mapReleaseGroup(raw) → ReleaseGroup (Paso 9)
+ *  - mapArtist(raw)          → Artist (Paso 2)
+ *  - mapReleaseGroup(raw)    → ReleaseGroup (Paso 9)
+ *  - selectRelease(rawGroup) → release crudo | null (Paso 13)
  *
  * Pendiente (fase 4):
- *  - mapRelease(raw)      → AlbumDetail + Track[]
+ *  - mapAlbumDetail(rawGroup, rawRelease) → AlbumDetail
  */
 
 /** @typedef {import('@/domain/models.js').Artist} Artist */
@@ -156,4 +157,53 @@ export function mapReleaseGroup(raw) {
     category: classifyReleaseGroup(raw),
     coverUrl: mbid === '' ? '' : getCoverUrl(mbid, 500),
   };
+}
+
+/**
+ * Elige el release más adecuado de un release group crudo de MusicBrainz.
+ *
+ * - Solo considera entradas de `releases` que sean objetos con `id` no vacío.
+ * - Prioriza `status: "Official"` (sin distinguir mayúsculas ni espacios); si no
+ *   hay ninguno, usa todos los releases válidos.
+ * - Entre el pool elegido, toma el de `date` no vacía más antigua (comparación
+ *   lexicográfica ISO: `'1997' < '1997-05' < '1997-05-21'`). Los empates
+ *   conservan el orden de la API y las fechas vacías quedan descartadas.
+ * - Si ningún candidato tiene fecha, devuelve el primero del pool.
+ * - Tolerante: `releases` ausente/no-array o grupo inválido → `null`.
+ *
+ * @param {Record<string, any> | null | undefined} rawGroup Release group crudo.
+ * @returns {Record<string, any> | null} Release crudo elegido (mismo objeto) o `null`.
+ */
+export function selectRelease(rawGroup) {
+  if (!rawGroup || typeof rawGroup !== 'object' || Array.isArray(rawGroup)) return null;
+
+  const releases = Array.isArray(rawGroup.releases) ? rawGroup.releases : [];
+  const candidates = releases.filter(
+    (release) =>
+      release &&
+      typeof release === 'object' &&
+      !Array.isArray(release) &&
+      toNullableText(release.id) !== null,
+  );
+  if (candidates.length === 0) return null;
+
+  const official = candidates.filter(
+    (release) => toNullableText(release.status)?.toLowerCase() === 'official',
+  );
+  const pool = official.length > 0 ? official : candidates;
+
+  /** @type {Record<string, any> | null} */
+  let best = null;
+  let bestDate = '';
+
+  for (const release of pool) {
+    const date = toNullableText(release.date);
+    if (date === null) continue;
+    if (best === null || date < bestDate) {
+      best = release;
+      bestDate = date;
+    }
+  }
+
+  return best ?? pool[0];
 }
