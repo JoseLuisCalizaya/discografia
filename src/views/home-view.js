@@ -3,6 +3,7 @@ import { renderSearchBar } from '@/components/search/search-bar.js';
 import { renderEmptyState } from '@/components/ui/empty-state.js';
 import { renderErrorMessage } from '@/components/ui/error-message.js';
 import { renderLoadingState } from '@/components/ui/loading-state.js';
+import { isAbortError } from '@/lib/abort.js';
 import { el } from '@/lib/dom.js';
 import { catalog as defaultCatalog } from '@/services/catalog.js';
 
@@ -11,19 +12,6 @@ import { catalog as defaultCatalog } from '@/services/catalog.js';
  * @typedef {object} CatalogSource
  * @property {(query: string, options?: { signal?: AbortSignal }) => Promise<Artist[]>} searchArtists
  */
-
-/**
- * ¿El error es una cancelación (`AbortError`)?
- * @param {unknown} error
- * @returns {boolean}
- */
-function isAbortError(error) {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    /** @type {{ name?: unknown }} */ (error).name === 'AbortError'
-  );
-}
 
 /**
  * Vista de inicio (`#/`): buscador de artistas conectado a `catalog.searchArtists`.
