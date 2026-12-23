@@ -1,6 +1,7 @@
 /*
  * Estilos del buscador.
- * Implementado: search-bar (Paso 5) y artist-results (Paso 6).
+ * Implementado: search-bar y artist-results (Fase 2), home-view__results y
+ * búsquedas recientes (Fase 6).
  * Solo tokens de `tokens.css` para color, espaciado, radios y transiciones; los
  * valores estructurales (bordes de 1px, tamaños de fuente en rem, 44rem de ancho)
  * van literales. El modo oscuro sale gratis al usar los tokens de color.
@@ -160,4 +161,85 @@
 
 .artist-result__disambiguation {
   font-style: italic;
+}
+
+/* ---------- búsquedas recientes (Fase 6) ---------- */
+
+/* Sin términos el contenedor está vacío: que no reserve espacio en la rejilla de .view. */
+.home-view__recent:empty {
+  display: none;
+}
+
+.recent-searches {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.recent-searches__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.recent-searches__title {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.recent-searches__clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.recent-searches__clear:hover,
+.recent-searches__clear:active {
+  text-decoration-thickness: 2px;
+}
+
+.recent-searches__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent-searches__item {
+  min-inline-size: 0;
+}
+
+.recent-searches__term {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.recent-searches__term:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.recent-searches__term:active {
+  background: var(--color-surface-muted);
 }
