@@ -684,3 +684,119 @@ describe('catalog › integración de getAlbumDetail', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('createCatalog › findPreviews', () => {
+  const RAW_ITUNES_RESULTS = [
+    {
+      trackName: 'Airbag',
+      previewUrl: 'https://audio.example/airbag.m4a',
+      trackViewUrl: 'https://music.apple.com/es/album/1?i=1',
+    },
+    {
+      trackName: '  Canción (Demo)  ',
+      previewUrl: 'https://audio.example/cancion.m4a',
+      trackViewUrl: 'https://music.apple.com/es/album/1?i=2',
+    },
+  ];
+
+  /** Fuente de iTunes falsa con `searchSongs` simulado. */
+  function createFakeItunes(rawResults = []) {
+    const searchSongs = vi.fn().mockResolvedValue(rawResults);
+    return { itunes: { searchSongs }, searchSongs };
+  }
+
+  it('construye el término con artista y álbum recortados y devuelve el Map normalizado', async () => {
+    const { itunes, searchSongs } = createFakeItunes(RAW_ITUNES_RESULTS);
+
+    const result = await createCatalog({ itunes }).findPreviews({
+      artistName: '  Radiohead ',
+      albumTitle: '  OK Computer  ',
+    });
+
+    expect(typeof catalog.findPreviews).toBe('function');
+    expect(result).toBeInstanceOf(Map);
+    expect([...result.keys()]).toStrictEqual(['airbag', 'cancion demo']);
+    expect(result.get('airbag')).toStrictEqual({
+      previewUrl: 'https://audio.example/airbag.m4a',
+      storeUrl: 'https://music.apple.com/es/album/1?i=1',
+    });
+    expect(result.get('cancion demo')).toStrictEqual({
+      previewUrl: 'https://audio.example/cancion.m4a',
+      storeUrl: 'https://music.apple.com/es/album/1?i=2',
+    });
+    expect(searchSongs).toHaveBeenCalledTimes(1);
+    expect(searchSongs).toHaveBeenCalledWith('Radiohead OK Computer', {});
+  });
+
+  it('usa solo la parte disponible si falta artista o álbum', async () => {
+    const { itunes, searchSongs } = createFakeItunes(RAW_ITUNES_RESULTS);
+    const catalogInstance = createCatalog({ itunes });
+
+    await catalogInstance.findPreviews({ artistName: '  Radiohead ', albumTitle: '   ' });
+    await catalogInstance.findPreviews({ artistName: '', albumTitle: ' OK Computer ' });
+
+    expect(searchSongs.mock.calls.map((call) => call[0])).toStrictEqual([
+      'Radiohead',
+      'OK Computer',
+    ]);
+  });
+
+  it.each([
+    ['ambos vacíos', { artistName: '', albumTitle: '   ' }, false],
+    ['partes null/undefined', { artistName: null, albumTitle: undefined }, false],
+    ['objeto vacío', {}, false],
+    ['sin argumento', undefined, true],
+    ['null', null, false],
+  ])('sin término (%s) devuelve un Map vacío sin llamar a iTunes', async (_caso, query, noArgs) => {
+    const { itunes, searchSongs } = createFakeItunes(RAW_ITUNES_RESULTS);
+    const catalogInstance = createCatalog({ itunes });
+
+    const result = noArgs
+      ? await catalogInstance.findPreviews()
+      : await catalogInstance.findPreviews(query);
+
+    expect(result).toBeInstanceOf(Map);
+    expect(result.size).toBe(0);
+    expect(searchSongs).not.toHaveBeenCalled();
+  });
+
+  it('reenvía el mismo objeto options a searchSongs', async () => {
+    const { itunes, searchSongs } = createFakeItunes(RAW_ITUNES_RESULTS);
+    const controller = new AbortController();
+    const options = { signal: controller.signal, limit: 10, country: 'MX' };
+
+    await createCatalog({ itunes }).findPreviews(
+      { artistName: 'Radiohead', albumTitle: 'OK Computer' },
+      options,
+    );
+
+    expect(searchSongs).toHaveBeenCalledTimes(1);
+    expect(searchSongs.mock.calls[0][0]).toBe('Radiohead OK Computer');
+    expect(searchSongs.mock.calls[0][1]).toBe(options);
+  });
+
+  it('propaga errores de iTunes y el TypeError si los resultados no son array', async () => {
+    const error = new ApiError('La API respondió 503', { status: 503 });
+    const searchSongs = vi.fn().mockRejectedValueOnce(error);
+    await expect(
+      createCatalog({ itunes: { searchSongs } }).findPreviews({
+        artistName: 'Radiohead',
+        albumTitle: 'OK Computer',
+      }),
+    ).rejects.toBe(error);
+
+    const invalidItunes = createFakeItunes({});
+    await expect(
+      createCatalog({ itunes: invalidItunes.itunes }).findPreviews({
+        artistName: 'Radiohead',
+        albumTitle: 'OK Computer',
+      }),
+    ).rejects.toThrow(TypeError);
+    await expect(
+      createCatalog({ itunes: invalidItunes.itunes }).findPreviews({
+        artistName: 'Radiohead',
+        albumTitle: 'OK Computer',
+      }),
+    ).rejects.toThrow('mapItunesPreviews: se esperaba un array de resultados de iTunes');
+  });
+});

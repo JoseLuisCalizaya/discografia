@@ -1,4 +1,6 @@
 import { groupByCategory } from '@/domain/release-group.js';
+import { itunesClient } from '@/services/itunes/client.js';
+import { mapItunesPreviews } from '@/services/itunes/mappers.js';
 import { musicbrainzClient } from '@/services/musicbrainz/client.js';
 import {
   mapAlbumDetail,
@@ -10,6 +12,7 @@ import {
 /** @typedef {import('@/domain/models.js').AlbumDetail} AlbumDetail */
 /** @typedef {import('@/domain/models.js').Artist} Artist */
 /** @typedef {import('@/domain/models.js').AlbumSection} AlbumSection */
+/** @typedef {import('@/domain/models.js').TrackPreview} TrackPreview */
 /**
  * @typedef {object} MusicBrainzSource
  * @property {(query: string, options?: { signal?: AbortSignal }) => Promise<Record<string, any>[]>} searchArtists
@@ -17,6 +20,10 @@ import {
  * @property {(mbid: string, options?: { signal?: AbortSignal, limit?: number, maxPages?: number }) => Promise<Record<string, any>[]>} getReleaseGroups
  * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<Record<string, any>>} getReleaseGroup
  * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<Record<string, any>>} getRelease
+ */
+/**
+ * @typedef {object} ItunesSource
+ * @property {(term: string, options?: { signal?: AbortSignal, limit?: number, country?: string }) => Promise<Record<string, any>[]>} searchSongs
  */
 
 /**
@@ -30,16 +37,17 @@ import {
  *  - searchArtists(query, { signal })       → Promise<Artist[]>
  *  - getArtistDiscography(mbid, { signal }) → Promise<{ artist: Artist, sections: AlbumSection[] }>
  *  - getAlbumDetail(mbid, { signal })       → Promise<AlbumDetail>
- *
- * Contrato previsto (fase 5):
- *  - findPreviews({ artistName, albumTitle }) → Promise<Map<string, TrackPreview>>
+ *  - findPreviews({ artistName, albumTitle }, { signal? }) → Promise<Map<string, TrackPreview>>
  *
  * Los modelos de dominio viven en `@/domain/models.js`. Esta fachada siempre
  * devuelve objetos normalizados, nunca la respuesta cruda de una API.
  *
- * @param {{ musicbrainz?: MusicBrainzSource }} [deps]
+ * @param {{
+ *   musicbrainz?: MusicBrainzSource,
+ *   itunes?: ItunesSource,
+ * }} [deps]
  */
-export function createCatalog({ musicbrainz = musicbrainzClient } = {}) {
+export function createCatalog({ musicbrainz = musicbrainzClient, itunes = itunesClient } = {}) {
   /**
    * Busca artistas por nombre y devuelve `Artist[]` normalizados.
    *
@@ -127,7 +135,36 @@ export function createCatalog({ musicbrainz = musicbrainzClient } = {}) {
     return mapAlbumDetail(rawGroup, rawRelease);
   }
 
-  return { searchArtists, getArtistDiscography, getAlbumDetail };
+  /**
+   * Busca previews de 30 s de las canciones de un álbum en iTunes Search.
+   *
+   * - Construye el término uniendo `artistName` y `albumTitle` recortados y no
+   *   vacíos con un espacio; si falta una parte usa solo la otra.
+   * - Si el término queda vacío devuelve un `Map` vacío sin llamar a iTunes.
+   * - Llama a `itunes.searchSongs(term, options)` (reenvía `{ signal, limit?, country? }`)
+   *   y normaliza con `mapItunesPreviews` (claves por `normalizeTrackTitle(trackName)`).
+   * - Los errores (`ApiError`, cancelación, `TypeError` si iTunes devuelve algo que
+   *   no es array) se propagan sin envolver. La vista decide ignorarlos: las
+   *   previews son opcionales.
+   *
+   * @param {{ artistName?: string | null, albumTitle?: string | null } | null} [query]
+   * @param {{ signal?: AbortSignal, limit?: number, country?: string }} [options]
+   * @returns {Promise<Map<string, TrackPreview>>}
+   */
+  async function findPreviews(query = {}, options = {}) {
+    const { artistName, albumTitle } = query ?? {};
+    const term = [artistName, albumTitle]
+      .map((part) => String(part ?? '').trim())
+      .filter(Boolean)
+      .join(' ');
+
+    if (term === '') return new Map();
+
+    const rawResults = await itunes.searchSongs(term, options);
+    return mapItunesPreviews(rawResults);
+  }
+
+  return { searchArtists, getArtistDiscography, getAlbumDetail, findPreviews };
 }
 
 /** Instancia compartida por las vistas. */
