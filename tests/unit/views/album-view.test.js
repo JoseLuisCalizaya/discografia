@@ -280,3 +280,125 @@ describe('renderAlbumView › cancelación y desmontaje', () => {
     expect(root.querySelector('.loading-state')).not.toBeNull();
   });
 });
+
+describe('renderAlbumView › previews', () => {
+  it('muestra el detalle y luego sustituye solo el track-list al llegar las previews', async () => {
+    const previewsDeferred = deferred();
+    const getAlbumDetail = vi.fn().mockResolvedValueOnce(makeAlbum());
+    const findPreviews = vi.fn().mockReturnValueOnce(previewsDeferred.promise);
+    const root = mount(
+      renderAlbumView({ mbid: ALBUM_MBID, catalog: { getAlbumDetail, findPreviews } }),
+    );
+    await flushMicrotasks();
+
+    const header = root.querySelector('header.album-detail');
+    const initialTrackList = root.querySelector('section.track-list');
+    expect(header).not.toBeNull();
+    expect(initialTrackList).not.toBeNull();
+    expect(initialTrackList.querySelector('.track-list__preview')).toBeNull();
+    expect(findPreviews).toHaveBeenCalledTimes(1);
+    expect(findPreviews).toHaveBeenCalledWith(
+      { artistName: 'Radiohead', albumTitle: 'OK Computer' },
+      { signal: expect.any(AbortSignal) },
+    );
+
+    previewsDeferred.resolve(
+      new Map([
+        [
+          'airbag',
+          {
+            previewUrl: 'https://audio.example/airbag.m4a',
+            storeUrl: 'https://music.apple.com/es/album/1?i=1',
+          },
+        ],
+      ]),
+    );
+    await flushMicrotasks();
+
+    expect(root.querySelector('header.album-detail')).toBe(header);
+    const updatedTrackList = root.querySelector('section.track-list');
+    expect(updatedTrackList).not.toBe(initialTrackList);
+    const buttons = updatedTrackList.querySelectorAll('.track-list__preview');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].getAttribute('aria-label')).toBe('Reproducir preview de Airbag');
+    expect(updatedTrackList.querySelector('.track-list__store').getAttribute('href')).toBe(
+      'https://music.apple.com/es/album/1?i=1',
+    );
+    expect(findPreviews).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignora los fallos de findPreviews sin mostrar error ni tocar el track-list', async () => {
+    const failures = [
+      new ApiError('La API respondió 429', { status: 429 }),
+      new DOMException('The operation was aborted.', 'AbortError'),
+    ];
+
+    for (const error of failures) {
+      document.body.innerHTML = '';
+      const getAlbumDetail = vi.fn().mockResolvedValueOnce(makeAlbum());
+      const findPreviews = vi.fn().mockRejectedValueOnce(error);
+      const root = mount(
+        renderAlbumView({ mbid: ALBUM_MBID, catalog: { getAlbumDetail, findPreviews } }),
+      );
+      await flushMicrotasks();
+
+      expect(findPreviews).toHaveBeenCalledTimes(1);
+      expect(root.querySelector('.error-message')).toBeNull();
+      expect(root.querySelector('header.album-detail')).not.toBeNull();
+      expect(root.querySelector('section.track-list')).not.toBeNull();
+      expect(root.querySelector('.track-list__preview')).toBeNull();
+      expect(root.querySelectorAll('.track-list__name')).toHaveLength(2);
+    }
+  });
+
+  it('no pide previews si el álbum no tiene pistas', async () => {
+    const getAlbumDetail = vi.fn().mockResolvedValueOnce(makeAlbum({ tracks: [] }));
+    const findPreviews = vi.fn();
+    const root = mount(
+      renderAlbumView({ mbid: ALBUM_MBID, catalog: { getAlbumDetail, findPreviews } }),
+    );
+    await flushMicrotasks();
+
+    expect(findPreviews).not.toHaveBeenCalled();
+    expect(root.querySelector('header.album-detail')).not.toBeNull();
+    expect(textOf(root, '.track-list .empty-state__title')).toBe('Sin pistas');
+  });
+
+  it('no reemplaza el track-list si findPreviews devuelve un Map vacío', async () => {
+    const getAlbumDetail = vi.fn().mockResolvedValueOnce(makeAlbum());
+    const findPreviews = vi.fn().mockResolvedValueOnce(new Map());
+    const root = mount(
+      renderAlbumView({ mbid: ALBUM_MBID, catalog: { getAlbumDetail, findPreviews } }),
+    );
+    await flushMicrotasks();
+
+    const trackList = root.querySelector('section.track-list');
+    expect(findPreviews).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('section.track-list')).toBe(trackList);
+    expect(root.querySelector('.track-list__preview')).toBeNull();
+    expect(root.querySelector('.error-message')).toBeNull();
+  });
+
+  it('ignora las previews que llegan después de desmontar la vista', async () => {
+    const previewsDeferred = deferred();
+    const getAlbumDetail = vi.fn().mockResolvedValueOnce(makeAlbum());
+    const findPreviews = vi.fn().mockReturnValueOnce(previewsDeferred.promise);
+    const root = mount(
+      renderAlbumView({ mbid: ALBUM_MBID, catalog: { getAlbumDetail, findPreviews } }),
+    );
+    await flushMicrotasks();
+
+    const trackList = root.querySelector('section.track-list');
+    root.remove();
+    previewsDeferred.resolve(
+      new Map([
+        ['airbag', { previewUrl: 'https://audio.example/airbag.m4a', storeUrl: 'https://s/1' }],
+      ]),
+    );
+    await flushMicrotasks();
+
+    expect(root.isConnected).toBe(false);
+    expect(root.querySelector('section.track-list')).toBe(trackList);
+    expect(root.querySelector('.track-list__preview')).toBeNull();
+  });
+});
