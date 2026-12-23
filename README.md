@@ -166,6 +166,16 @@ Reglas de dependencia (detalle en [`docs/architecture.md`](docs/architecture.md)
 
 `npm run build` genera `dist/` con rutas relativas (`base: './'`), así que puedes publicarlo en GitHub Pages, Netlify, Vercel o Cloudflare Pages sin configurar un servidor. Al usar router por hash no hace falta reescribir URLs.
 
+### GitHub Pages (workflow manual)
+
+El repositorio incluye `.github/workflows/deploy.yml`, que publica `dist/` en GitHub Pages:
+
+1. En GitHub: **Settings → Pages → Source: GitHub Actions**.
+2. Ve a **Actions → Deploy → Run workflow** (rama `main`) o ejecuta `gh workflow run deploy.yml`.
+3. Al terminar, la URL del sitio aparece en el entorno `github-pages` del job de despliegue.
+
+El workflow es manual (`workflow_dispatch`) para no fallar en cada push mientras Pages no esté activado. `public/.nojekyll` evita que Pages procese el sitio con Jekyll.
+
 ## Documentación
 
 - [`docs/architecture.md`](docs/architecture.md) — capas, flujo de datos, red, errores y pruebas.
