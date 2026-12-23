@@ -73,11 +73,12 @@
 
 ### Discografía (`#/artist/:mbid`)
 
-1. La vista pide `catalog.getArtistDiscography(mbid)`.
+1. `artist-view` muestra `loading-state` y pide `catalog.getArtistDiscography(mbid, { signal })`; cada carga aborta la anterior y descarta respuestas obsoletas (también si la vista ya no está conectada al DOM).
 2. El cliente pagina `release-group?artist=<mbid>&release-group-status=website-default` con `limit=100` y `offset`, respetando 1 req/s.
 3. `musicbrainz.mappers › mapReleaseGroup` clasifica cada grupo crudo (`studio`, `ep`, `single`, `live`, `compilation`, `other`), calcula su `coverUrl` (con `coverart/client.js › getCoverUrl(mbid, 500)`) y lo normaliza a `ReleaseGroup`. La clasificación vive aquí porque depende de los campos nativos de MusicBrainz (`primary-type`, `secondary-types`).
 4. `domain/release-group.js` solo agrupa, ordena y resume los grupos **ya normalizados** (`groupByCategory`, `sortByReleaseDate`, `summarizeSections`).
-5. `artist-header` muestra nombre, metadatos y el resumen de `summarizeSections`; `album-filters` muestra las categorías con datos; `album-grid` pinta las tarjetas `album-card`. El `coverUrl` de cada `ReleaseGroup` se usa directamente como `src` de la imagen y, si falla (404), se muestra un placeholder.
+5. Con los datos, `artist-view` compone `artist-header` (nombre, metadatos y resumen de `summarizeSections`), `album-filters` (categorías con datos) y el panel `#album-panel` (`role="tabpanel"`) con `album-grid` / `album-card`. Cambiar de pestaña solo sustituye la rejilla del panel, sin re-renderizar filtros ni repetir la petición. El `coverUrl` de cada `ReleaseGroup` se usa como `src` de la imagen y, si falla (404), se muestra un placeholder.
+6. Si el artista no tiene lanzamientos se muestra la cabecera junto a un `empty-state`; si la petición falla, `error-message` con reintento (salvo 404/`NotFoundError`). Un MBID ausente o en blanco muestra `empty-state` sin llamar al catálogo.
 
 ### Detalle de álbum (`#/album/:mbid`)
 
@@ -129,7 +130,7 @@ Cada vista debe cubrir: **cargando** (`loading-state`), **vacío** (`empty-state
 - Vitest en entorno `node` por defecto; los tests viven en `tests/unit/` replicando la ruta de `src/`.
 - Se prueban primero las piezas puras y la infraestructura: `domain/release-group`, `lib/http` (con `fetch` simulado), `lib/rate-limiter`, `lib/cache`, `utils/format`, `utils/artist-format` y `app/router`.
 - El alias `@/` funciona también en los tests (configurado en `vite.config.js`).
-- **Tests de componentes y vistas (DOM):** el archivo empieza con `// @vitest-environment jsdom` (jsdom es devDependency) y vive en `tests/unit/components/` o `tests/unit/views/` (p. ej. `home-view.test.js`). ESLint expone globals de Node y de navegador para todos los tests.
+- **Tests de componentes y vistas (DOM):** el archivo empieza con `// @vitest-environment jsdom` (jsdom es devDependency) y vive en `tests/unit/components/` o `tests/unit/views/` (p. ej. `home-view.test.js`, `artist-view.test.js`). ESLint expone globals de Node y de navegador para todos los tests.
 
 ## 8. Decisiones registradas
 
