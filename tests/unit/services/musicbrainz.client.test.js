@@ -726,6 +726,87 @@ describe('getReleaseGroup', () => {
   });
 });
 
+describe('getRelease', () => {
+  const RAW_RELEASE = {
+    id: 'rel-1',
+    title: 'OK Computer',
+    date: '1997-05-21',
+    media: [
+      {
+        position: 1,
+        tracks: [{ position: 1, title: 'Airbag', length: 284000 }],
+      },
+    ],
+  };
+
+  it('llama a /release/<mbid> con inc=recordings y devuelve el crudo', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(RAW_RELEASE));
+    const { client } = createTestClient({ fetchImpl });
+
+    const release = await client.getRelease('rel-1');
+
+    expect(release).toStrictEqual(RAW_RELEASE);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const calledUrl = new URL(fetchImpl.mock.calls[0][0]);
+    expect(calledUrl.origin + calledUrl.pathname).toBe(
+      'https://musicbrainz.org/ws/2/release/rel-1',
+    );
+    expect([...calledUrl.searchParams.keys()]).toStrictEqual(['fmt', 'inc']);
+    expect(calledUrl.searchParams.get('fmt')).toBe('json');
+    expect(calledUrl.searchParams.get('inc')).toBe('recordings');
+    expect(fetchImpl.mock.calls[0][1]).toEqual({
+      headers: { Accept: 'application/json' },
+      signal: undefined,
+    });
+  });
+
+  it('recorta el MBID y lo codifica en la ruta', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(RAW_RELEASE));
+    const { client } = createTestClient({ fetchImpl });
+
+    await client.getRelease('  rel/con espacio  ');
+
+    const calledUrl = new URL(fetchImpl.mock.calls[0][0]);
+    expect(calledUrl.pathname).toBe('/ws/2/release/rel%2Fcon%20espacio');
+    expect(calledUrl.searchParams.get('inc')).toBe('recordings');
+  });
+
+  it('pasa el AbortSignal al fetch y propaga la cancelación', async () => {
+    const controller = new AbortController();
+    const abortError = new DOMException('The operation was aborted.', 'AbortError');
+    const fetchImpl = vi.fn(async (_url, { signal } = {}) => {
+      if (signal?.aborted) throw abortError;
+      return jsonResponse(RAW_RELEASE);
+    });
+    const { client } = createTestClient({ fetchImpl });
+
+    controller.abort();
+
+    await expect(client.getRelease('rel-1', { signal: controller.signal })).rejects.toBe(
+      abortError,
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[0][1].signal).toBe(controller.signal);
+  });
+
+  it.each([
+    ['vacío', ''],
+    ['solo espacios', '   '],
+    ['null', null],
+    ['undefined', undefined],
+  ])('rechaza con TypeError y mensaje propio si el MBID es %s', async (_caso, mbid) => {
+    const fetchImpl = vi.fn();
+    const { client, limiter } = createTestClient({ fetchImpl });
+
+    await expect(client.getRelease(mbid)).rejects.toThrow(TypeError);
+    await expect(client.getRelease(mbid)).rejects.toThrow(
+      'getRelease: se esperaba un MBID no vacío',
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(limiter.schedule).not.toHaveBeenCalled();
+  });
+});
+
 describe('importación del módulo', () => {
   afterEach(() => {
     vi.unstubAllGlobals();

@@ -69,6 +69,7 @@ function requireMbid(mbid, method) {
  * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<any>} getArtist
  * @property {(mbid: string, options?: { signal?: AbortSignal, limit?: number, maxPages?: number }) => Promise<any[]>} getReleaseGroups
  * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<any>} getReleaseGroup
+ * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<any>} getRelease
  */
 
 /**
@@ -248,7 +249,28 @@ export function createMusicBrainzClient({
     return get(`/release-group/${encodeURIComponent(id)}`, { inc: 'releases' }, { signal });
   }
 
-  return { get, searchArtists, getArtist, getReleaseGroups, getReleaseGroup };
+  /**
+   * Detalle de un release: `GET /release/<mbid>?inc=recordings&fmt=json`.
+   *
+   * - Recorta el MBID y lo codifica en la ruta; si queda vacío rechaza con
+   *   `TypeError` sin tocar la red (ver `requireMbid`).
+   * - Pide `inc=recordings` para que el crudo incluya `media` con sus `tracks`
+   *   (y `label-info` si la API lo devuelve), datos que `mappers › mapAlbumDetail`
+   *   normalizará a `AlbumDetail` + `Track[]`.
+   * - Devuelve el JSON crudo sin normalizar.
+   * - Pasa por `get()`: caché por URL, rate limiting y reintentos. Un `404` llega
+   *   como `ApiError` con `status: 404` (no se reintenta ni se cachea).
+   *
+   * @param {string} mbid MBID del release.
+   * @param {{ signal?: AbortSignal }} [options]
+   * @returns {Promise<any>} release crudo con `media`/`tracks`
+   */
+  async function getRelease(mbid, { signal } = {}) {
+    const id = requireMbid(mbid, 'getRelease');
+    return get(`/release/${encodeURIComponent(id)}`, { inc: 'recordings' }, { signal });
+  }
+
+  return { get, searchArtists, getArtist, getReleaseGroups, getReleaseGroup, getRelease };
 }
 
 /** Instancia compartida por la aplicación (la usará `services/catalog.js`). */
