@@ -220,6 +220,7 @@ a.album-detail__artist:active {
 
 .track-list__actions {
   display: inline-flex;
+  align-self: center;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
@@ -228,15 +229,15 @@ a.album-detail__artist:active {
 .track-list__preview {
   display: grid;
   place-items: center;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
   padding: 0;
   border: 1px solid var(--color-border);
   border-radius: 50%;
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   line-height: 1;
   cursor: pointer;
   transition:
