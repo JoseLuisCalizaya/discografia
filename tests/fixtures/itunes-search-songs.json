@@ -1,0 +1,54 @@
+{
+  "resultCount": 6,
+  "results": [
+    {
+      "wrapperType": "track",
+      "kind": "song",
+      "trackName": "Airbag",
+      "artistName": "Radiohead",
+      "collectionName": "OK Computer",
+      "trackTimeMillis": 284000,
+      "previewUrl": "https://audio-ssl.itunes.apple.com/preview/airbag.m4a",
+      "trackViewUrl": "https://music.apple.com/es/album/ok-computer/123456789?i=1"
+    },
+    {
+      "wrapperType": "track",
+      "kind": "song",
+      "trackName": "Paranoid Android",
+      "artistName": "Radiohead",
+      "collectionName": "OK Computer",
+      "trackTimeMillis": 387000,
+      "previewUrl": "https://audio-ssl.itunes.apple.com/preview/paranoid-android.m4a",
+      "trackViewUrl": "https://music.apple.com/es/album/ok-computer/123456789?i=2"
+    },
+    {
+      "wrapperType": "track",
+      "kind": "song",
+      "trackName": "  Canción (Demo)  ",
+      "artistName": "Radiohead",
+      "collectionName": "OK Computer",
+      "trackTimeMillis": 264000,
+      "previewUrl": "https://audio-ssl.itunes.apple.com/preview/cancion.m4a",
+      "trackViewUrl": "https://music.apple.com/es/album/ok-computer/123456789?i=3"
+    },
+    {
+      "wrapperType": "track",
+      "kind": "song",
+      "trackName": "Sin preview",
+      "artistName": "Radiohead",
+      "collectionName": "OK Computer",
+      "previewUrl": "",
+      "trackViewUrl": "https://music.apple.com/es/album/ok-computer/123456789?i=4"
+    },
+    {
+      "wrapperType": "track",
+      "kind": "song",
+      "trackName": "Sin tienda",
+      "artistName": "Radiohead",
+      "collectionName": "OK Computer",
+      "previewUrl": "https://audio-ssl.itunes.apple.com/preview/sin-tienda.m4a",
+      "trackViewUrl": "   "
+    },
+    null
+  ]
+}
