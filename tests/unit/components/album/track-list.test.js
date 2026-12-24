@@ -61,6 +61,16 @@ describe('renderTrackList', () => {
     expect(node.querySelectorAll('.track-list__disc')).toHaveLength(1);
     expect(node.querySelector('.track-list__disc-title')).toBeNull();
 
+    const header = node.querySelector('.track-list__header');
+    expect(header).not.toBeNull();
+    expect(header.getAttribute('aria-hidden')).toBe('true');
+    expect([...header.children].map((child) => child.textContent)).toStrictEqual([
+      '#',
+      'Título',
+      'Duración',
+    ]);
+    expect(header.nextElementSibling.matches('ol.track-list__items')).toBe(true);
+
     const list = node.querySelector('ol.track-list__items');
     expect(list).not.toBeNull();
     expect(list.children).toHaveLength(2);
@@ -102,6 +112,16 @@ describe('renderTrackList', () => {
     expect(discs.map((disc) => disc.querySelectorAll('.track-list__item').length)).toStrictEqual([
       2, 2,
     ]);
+    expect(discs.map((disc) => disc.querySelectorAll('.track-list__header').length)).toStrictEqual([
+      1, 1,
+    ]);
+    expect(
+      discs.every((disc) =>
+        disc
+          .querySelector('.track-list__header')
+          .previousElementSibling.matches('h3.track-list__disc-title'),
+      ),
+    ).toBe(true);
     expect(textsOf(discs[0], '.track-list__name')).toStrictEqual(['Airbag', 'Paranoid Android']);
     expect(textsOf(discs[1], '.track-list__name')).toStrictEqual([
       'Exit Music (For a Film)',

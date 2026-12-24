@@ -652,14 +652,14 @@ describe('catalog › integración de getAlbumDetail', () => {
     );
     expect([...groupUrl.searchParams.keys()]).toStrictEqual(['fmt', 'inc']);
     expect(groupUrl.searchParams.get('fmt')).toBe('json');
-    expect(groupUrl.searchParams.get('inc')).toBe('releases');
+    expect(groupUrl.searchParams.get('inc')).toBe('releases+artist-credits');
 
     expect(releaseUrl.origin + releaseUrl.pathname).toBe(
       `https://musicbrainz.org/ws/2/release/${RELEASE_MBID}`,
     );
     expect([...releaseUrl.searchParams.keys()]).toStrictEqual(['fmt', 'inc']);
     expect(releaseUrl.searchParams.get('fmt')).toBe('json');
-    expect(releaseUrl.searchParams.get('inc')).toBe('recordings');
+    expect(releaseUrl.searchParams.get('inc')).toBe('recordings+artist-credits+labels');
   });
 
   it('rechaza con TypeError y sin tocar la red si el MBID está vacío', async () => {

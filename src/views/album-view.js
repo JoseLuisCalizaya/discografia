@@ -10,6 +10,30 @@ import { catalog as defaultCatalog } from '@/services/catalog.js';
 /** @typedef {import('@/domain/models.js').AlbumDetail} AlbumDetail */
 /** @typedef {import('@/domain/models.js').TrackPreview} TrackPreview */
 /**
+ * Enlace discreto para volver a la discografía del artista (o al inicio si no
+ * hay MBID de artista).
+ *
+ * @param {AlbumDetail | null} album
+ * @returns {HTMLElement}
+ */
+function renderBackLink(album) {
+  const artistName = String(album?.artist?.name ?? '').trim();
+  const artistMbid = typeof album?.artist?.mbid === 'string' ? album.artist.mbid.trim() : '';
+  const backToArtist = artistMbid !== '' && artistName !== '';
+  const link = backToArtist
+    ? el(
+        'a',
+        {
+          class: 'album-back__link',
+          href: `#/artist/${encodeURIComponent(artistMbid)}`,
+        },
+        `← Volver a ${artistName}`,
+      )
+    : el('a', { class: 'album-back__link', href: '#/' }, '← Volver al inicio');
+
+  return el('nav', { class: 'album-back', 'aria-label': 'Volver' }, link);
+}
+/**
  * @typedef {object} CatalogSource
  * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<AlbumDetail>} getAlbumDetail
  * @property {(query: { artistName?: string | null, albumTitle?: string | null }, options?: { signal?: AbortSignal }) => Promise<Map<string, TrackPreview>>} [findPreviews]
@@ -21,7 +45,8 @@ import { catalog as defaultCatalog } from '@/services/catalog.js';
  *
  * Estados del contenido:
  * - `loading`: `loading-state` «Cargando álbum…» síncrono al renderizar.
- * - `success`: `album-detail` + `track-list` (el vacío de pistas lo resuelve
+ * - `success`: enlace `nav.album-back` («← Volver a <Artista>» o «← Volver al
+ *   inicio») + `album-detail` + `track-list` (el vacío de pistas lo resuelve
  *   `track-list` con su `empty-state` «Sin pistas»).
  * - `empty`: si falta el MBID no se llama al catálogo; `empty-state`
  *   «Álbum no encontrado».
@@ -44,6 +69,9 @@ import { catalog as defaultCatalog } from '@/services/catalog.js';
  * Markup:
  * ```html
  * <section class="view view--album" aria-labelledby="album-title">
+ *   <nav class="album-back" aria-label="Volver">
+ *     <a class="album-back__link" href="#/artist/…">← Volver a Radiohead</a>
+ *   </nav>
  *   <header class="album-detail">…</header>
  *   <section class="track-list">…</section>
  * </section>
@@ -143,7 +171,7 @@ export function renderAlbumView({ mbid, catalog = defaultCatalog } = {}) {
       const album = data && typeof data === 'object' && !Array.isArray(data) ? data : null;
       const detailNode = renderAlbumDetail({ album });
       const trackList = renderTrackList({ tracks: album?.tracks });
-      show(detailNode, trackList);
+      show(renderBackLink(album), detailNode, trackList);
 
       if (
         album &&

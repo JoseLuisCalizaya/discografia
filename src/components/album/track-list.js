@@ -33,9 +33,11 @@ function toPosition(value, fallback) {
  * Lista de pistas de un álbum, agrupada por `discNumber`, con previews opcionales.
  *
  * - Igual que en Fase 4: agrupa por disco (fallback 1) en orden de aparición,
- *   un `div.track-list__disc` con `<ol>` por disco, `h3` «Disco N» solo con varios
- *   discos, posición (fallback índice + 1 dentro del disco), título (fallback
- *   `'Sin título'`) y duración con `formatDuration` (`null`/inválido → `'—'`).
+ *   un `div.track-list__disc` con cabecera decorativa `# · Título · Duración`
+ *   (`aria-hidden`, una por disco) y `<ol>` por disco, `h3` «Disco N» solo con
+ *   varios discos, posición (fallback índice + 1 dentro del disco), título
+ *   (fallback `'Sin título'`) y duración con `formatDuration` (`null`/inválido
+ *   → `'—'`).
  * - `tracks` vacío/ausente/no-array/solo inválidas → sección con `h2` y
  *   `empty-state` «Sin pistas».
  * - `previews` es un `Map<string, TrackPreview>` opcional indexado por
@@ -55,6 +57,9 @@ function toPosition(value, fallback) {
  *
  * Markup con preview:
  * ```html
+ * <div class="track-list__header" aria-hidden="true">
+ *   <span>#</span><span>Título</span><span>Duración</span>
+ * </div>
  * <li class="track-list__item">
  *   <span class="track-list__position" aria-hidden="true">1</span>
  *   <span class="track-list__name">Airbag</span>
@@ -203,6 +208,11 @@ export function renderTrackList({ tracks, previews } = {}) {
 
     return el('div', { class: 'track-list__disc' }, [
       groups.size > 1 ? el('h3', { class: 'track-list__disc-title' }, `Disco ${discNumber}`) : null,
+      el('div', { class: 'track-list__header', 'aria-hidden': 'true' }, [
+        el('span', { class: 'track-list__header-position' }, '#'),
+        el('span', { class: 'track-list__header-name' }, 'Título'),
+        el('span', { class: 'track-list__header-duration' }, 'Duración'),
+      ]),
       el('ol', { class: 'track-list__items' }, items),
     ]);
   });

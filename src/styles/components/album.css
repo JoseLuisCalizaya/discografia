@@ -60,6 +60,36 @@
   color: var(--color-primary);
 }
 
+/* ---------- vista de álbum ---------- */
+
+/* Ancho cómodo y centrado para héroe + pistas, con un halo ambiental superior. */
+.view--album {
+  inline-size: 100%;
+  max-width: 60rem;
+  margin-inline: auto;
+  background-image: radial-gradient(48rem 20rem at 25% 0%, var(--color-bg-glow), transparent 70%);
+  background-repeat: no-repeat;
+}
+
+.album-back {
+  display: flex;
+}
+
+.album-back__link {
+  color: var(--color-text-muted);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+  text-underline-offset: 0.15em;
+  transition: color var(--transition-fast);
+}
+
+.album-back__link:hover,
+.album-back__link:active {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
 /* ---------- album-detail ---------- */
 
 .album-detail {
@@ -74,8 +104,10 @@
   max-inline-size: 20rem;
   min-inline-size: 0;
   overflow: hidden;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface-muted);
+  box-shadow: var(--shadow-cover);
 }
 
 .album-detail__cover {
@@ -138,6 +170,7 @@ a.album-detail__artist:active {
 @media (min-width: 48rem) {
   .album-detail {
     grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+    align-items: end;
     gap: var(--space-8);
   }
 
@@ -177,6 +210,29 @@ a.album-detail__artist:active {
   text-transform: uppercase;
 }
 
+.track-list__header,
+.track-list__item {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) 3.5rem 8rem;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding-inline: var(--space-3);
+}
+
+.track-list__header {
+  padding-block-end: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.track-list__header-duration {
+  text-align: right;
+}
+
 .track-list__items {
   margin: 0;
   padding: 0;
@@ -184,16 +240,14 @@ a.album-detail__artist:active {
 }
 
 .track-list__item {
-  display: grid;
-  grid-template-columns: 2.25rem minmax(0, 1fr) auto auto;
-  align-items: baseline;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-border);
+  padding-block: var(--space-2);
+  border-radius: var(--radius-sm);
+  transition: background-color var(--transition-fast);
 }
 
-.track-list__item:last-child {
-  border-bottom: 0;
+.track-list__item:hover,
+.track-list__item:focus-within {
+  background: var(--color-row-hover);
 }
 
 .track-list__position {
@@ -269,8 +323,9 @@ a.album-detail__artist:active {
 }
 
 @media (max-width: 30rem) {
+  .track-list__header,
   .track-list__item {
-    grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+    grid-template-columns: 2.25rem minmax(0, 1fr) 3.5rem;
   }
 
   .track-list__actions {

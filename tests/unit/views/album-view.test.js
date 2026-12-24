@@ -105,10 +105,22 @@ describe('renderAlbumView › carga inicial y éxito', () => {
     expect(root.querySelector('a.album-detail__artist').getAttribute('href')).toBe(
       '#/artist/a74b1b7f-71a5-4011-9441-d0b5e4122711',
     );
-    expect(textOf(root, '.album-detail__meta')).toBe('21 may 1997 · Álbum · Parlophone');
+    expect(textOf(root, '.album-detail__meta')).toBe(
+      '21 may 1997 · Álbum · 2 pistas · 11 min · Parlophone',
+    );
     expect(root.querySelector('.album-detail__cover').getAttribute('src')).toBe(
       `https://coverartarchive.org/release-group/${ALBUM_MBID}/front-1200`,
     );
+
+    const back = root.querySelector('nav.album-back');
+    expect(back).not.toBeNull();
+    expect(back.getAttribute('aria-label')).toBe('Volver');
+    expect(back.children).toHaveLength(1);
+    const backLink = back.querySelector('a.album-back__link');
+    expect(backLink).not.toBeNull();
+    expect(backLink.textContent).toBe('← Volver a Radiohead');
+    expect(backLink.getAttribute('href')).toBe('#/artist/a74b1b7f-71a5-4011-9441-d0b5e4122711');
+    expect(root.firstElementChild).toBe(back);
 
     const trackList = root.querySelector('section.track-list');
     expect(trackList).not.toBeNull();
@@ -232,6 +244,8 @@ describe('renderAlbumView › vacío, error y entradas límite', () => {
       expect(textOf(root, '.album-detail__artist')).toBe('Artista desconocido');
       expect(textOf(root, '.album-detail__meta')).toBe('Fecha desconocida');
       expect(textOf(root, '.track-list .empty-state__title')).toBe('Sin pistas');
+      expect(root.querySelector('.album-back__link').textContent).toBe('← Volver al inicio');
+      expect(root.querySelector('.album-back__link').getAttribute('href')).toBe('#/');
     }
   });
 });

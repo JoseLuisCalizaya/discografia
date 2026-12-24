@@ -1,5 +1,10 @@
 import { el } from '@/lib/dom.js';
-import { formatReleaseDate, formatReleaseType } from '@/utils/format.js';
+import {
+  formatReleaseDate,
+  formatReleaseType,
+  formatTotalDuration,
+  formatTrackCount,
+} from '@/utils/format.js';
 
 /** @typedef {import('@/domain/models.js').AlbumDetail} AlbumDetail */
 
@@ -69,8 +74,10 @@ function createCover(coverUrl, title, rawTitle) {
  *   `aria-labelledby` en `album-view`.
  * - Artista: enlace `#/artist/<mbid>` si `album.artist.mbid` no está vacío;
  *   si no, `span` con el mismo nombre (fallback `'Artista desconocido'`).
- * - Meta: `formatReleaseDate(releaseDate)` + `formatReleaseType(type)` + sello
- *   (si existe), unidos con `' · '`; fecha ausente → `'Fecha desconocida'`.
+ * - Meta: `formatReleaseDate(releaseDate)` + `formatReleaseType(type)` +
+ *   número de pistas (`formatTrackCount`) + duración total (`formatTotalDuration`,
+ *   suma de duraciones conocidas) + sello (si existe), unidos con `' · '`;
+ *   fecha ausente → `'Fecha desconocida'`. Las partes sin datos se omiten.
  * - Tolera `album` ausente, `null` o `{}` sin lanzar. Los enlaces a tiendas y
  *   previews pertenecen a la Fase 5.
  * - Todo el texto se inserta con `textContent`/atributos (`el()`), nunca como HTML.
@@ -85,7 +92,7 @@ function createCover(coverUrl, title, rawTitle) {
  *   <div class="album-detail__info">
  *     <h1 class="album-detail__title" id="album-title">OK Computer</h1>
  *     <a class="album-detail__artist" href="#/artist/…">Radiohead</a>
- *     <p class="album-detail__meta">21 may 1997 · Álbum · Parlophone</p>
+ *     <p class="album-detail__meta">21 may 1997 · Álbum · 12 pistas · 53 min · Parlophone</p>
  *   </div>
  * </header>
  * ```
@@ -100,7 +107,22 @@ export function renderAlbumDetail({ album } = {}) {
   const artistName = String(album?.artist?.name ?? '').trim() || 'Artista desconocido';
   const artistMbid = typeof album?.artist?.mbid === 'string' ? album.artist.mbid.trim() : '';
   const label = typeof album?.label === 'string' ? album.label.trim() : '';
-  const meta = [formatReleaseDate(album?.releaseDate), formatReleaseType(album?.type), label]
+  const tracks = Array.isArray(album?.tracks) ? album.tracks : [];
+  const trackCount = tracks.length > 0 ? formatTrackCount(tracks.length) : '';
+  const totalSeconds = tracks.reduce((total, track) => {
+    const seconds = track?.durationSeconds;
+    return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0
+      ? total + seconds
+      : total;
+  }, 0);
+  const totalDuration = formatTotalDuration(totalSeconds);
+  const meta = [
+    formatReleaseDate(album?.releaseDate),
+    formatReleaseType(album?.type),
+    trackCount,
+    totalDuration,
+    label,
+  ]
     .filter(Boolean)
     .join(' · ');
 

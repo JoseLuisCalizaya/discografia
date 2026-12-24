@@ -53,6 +53,27 @@ export function formatTrackCount(count) {
 }
 
 /**
+ * Formatea una duración total en segundos como duración aproximada de álbum:
+ * minutos redondeados (`36 min`) o, a partir de una hora, `1 h 12 min` / `1 h`.
+ *
+ * - Valores no numéricos, no finitos, negativos o `0` → `''`.
+ * - Duraciones positivas menores a un minuto se redondean a `1 min`.
+ *
+ * @param {number | null | undefined} totalSeconds
+ * @returns {string} p. ej. `36 min`, `1 h 12 min`; `''` si no hay duración válida
+ */
+export function formatTotalDuration(totalSeconds) {
+  if (typeof totalSeconds !== 'number' || !Number.isFinite(totalSeconds) || totalSeconds <= 0) {
+    return '';
+  }
+  const totalMinutes = Math.max(1, Math.round(totalSeconds / 60));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) return `${minutes} min`;
+  return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
+}
+
+/**
  * Normaliza una fecha parcial de MusicBrainz (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`) a su
  * año (`YYYY`). Textos que no empiezan por 4 dígitos se devuelven tal cual; los valores
  * que no son texto o quedan vacíos se convierten en `null`.

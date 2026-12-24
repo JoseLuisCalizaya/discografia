@@ -92,6 +92,36 @@ describe('renderAlbumDetail', () => {
     expect(textOf(unknownType, '.album-detail__meta')).toBe('Fecha desconocida · Remix');
   });
 
+  it('añade el número de pistas y la duración total conocida a la meta', () => {
+    const node = renderAlbumDetail({
+      album: makeAlbum({
+        tracks: [
+          { position: 1, discNumber: 1, title: 'A', durationSeconds: 200 },
+          { position: 2, discNumber: 1, title: 'B', durationSeconds: 180 },
+          { position: 3, discNumber: 1, title: 'C', durationSeconds: null },
+        ],
+      }),
+    });
+
+    expect(textOf(node, '.album-detail__meta')).toBe(
+      '21 may 1997 · Álbum · 3 pistas · 6 min · Parlophone',
+    );
+
+    const noKnownDurations = renderAlbumDetail({
+      album: makeAlbum({
+        label: null,
+        tracks: [
+          { position: 1, discNumber: 1, title: 'A', durationSeconds: null },
+          { position: 2, discNumber: 1, title: 'B', durationSeconds: '200' },
+        ],
+      }),
+    });
+    expect(textOf(noKnownDurations, '.album-detail__meta')).toBe('21 may 1997 · Álbum · 2 pistas');
+
+    const noTracks = renderAlbumDetail({ album: makeAlbum({ tracks: [] }) });
+    expect(textOf(noTracks, '.album-detail__meta')).toBe('21 may 1997 · Álbum · Parlophone');
+  });
+
   it('sustituye la portada por el placeholder si falla la carga', () => {
     const node = renderAlbumDetail({ album: makeAlbum() });
     const img = node.querySelector('img');

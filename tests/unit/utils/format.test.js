@@ -5,6 +5,7 @@ import {
   formatReleaseDate,
   formatReleaseType,
   formatReleaseYear,
+  formatTotalDuration,
   formatTrackCount,
 } from '@/utils/format.js';
 
@@ -44,6 +45,24 @@ describe('formatTrackCount', () => {
     expect(formatTrackCount(1)).toBe('1 pista');
     expect(formatTrackCount(12)).toBe('12 pistas');
   });
+});
+
+describe('formatTotalDuration', () => {
+  it('redondea a minutos y formatea horas cuando corresponde', () => {
+    expect(formatTotalDuration(59)).toBe('1 min');
+    expect(formatTotalDuration(2165)).toBe('36 min');
+    expect(formatTotalDuration(3600)).toBe('1 h');
+    expect(formatTotalDuration(3660)).toBe('1 h 1 min');
+    expect(formatTotalDuration(4320)).toBe('1 h 12 min');
+    expect(formatTotalDuration(7140)).toBe('1 h 59 min');
+  });
+
+  it.each([0, -3, null, undefined, Number.NaN, Number.POSITIVE_INFINITY, '600'])(
+    'devuelve cadena vacía con %o',
+    (value) => {
+      expect(formatTotalDuration(value)).toBe('');
+    },
+  );
 });
 
 describe('formatLifeSpan', () => {

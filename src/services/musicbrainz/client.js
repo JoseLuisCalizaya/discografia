@@ -229,12 +229,14 @@ export function createMusicBrainzClient({
   }
 
   /**
-   * Detalle de un release group: `GET /release-group/<mbid>?inc=releases&fmt=json`.
+   * Detalle de un release group: `GET /release-group/<mbid>?inc=releases+artist-credits&fmt=json`.
    *
    * - Recorta el MBID y lo codifica en la ruta; si queda vacío rechaza con
    *   `TypeError` sin tocar la red (ver `requireMbid`).
-   * - Pide `inc=releases` para que el crudo incluya el array `releases` del grupo
-   *   (del que `mappers › selectRelease` elegirá después el release oficial).
+   * - Pide `inc=releases+artist-credits` para que el crudo incluya el array
+   *   `releases` del grupo (del que `mappers › selectRelease` elegirá después el
+   *   release oficial) y `artist-credit` (sin él, MusicBrainz no lo devuelve y
+   *   la cabecera caería en «Artista desconocido»).
    * - Devuelve la respuesta cruda de MusicBrainz sin normalizar; la conversión a
    *   `AlbumDetail` es responsabilidad de `./mappers.js`.
    * - Pasa por `get()`: caché por URL, rate limiting y reintentos. Un `404` llega
@@ -242,32 +244,41 @@ export function createMusicBrainzClient({
    *
    * @param {string} mbid MBID del release group.
    * @param {{ signal?: AbortSignal }} [options]
-   * @returns {Promise<any>} release group crudo con `releases`
+   * @returns {Promise<any>} release group crudo con `releases` y `artist-credit`
    */
   async function getReleaseGroup(mbid, { signal } = {}) {
     const id = requireMbid(mbid, 'getReleaseGroup');
-    return get(`/release-group/${encodeURIComponent(id)}`, { inc: 'releases' }, { signal });
+    return get(
+      `/release-group/${encodeURIComponent(id)}`,
+      { inc: 'releases+artist-credits' },
+      { signal },
+    );
   }
 
   /**
-   * Detalle de un release: `GET /release/<mbid>?inc=recordings&fmt=json`.
+   * Detalle de un release: `GET /release/<mbid>?inc=recordings+artist-credits+labels&fmt=json`.
    *
    * - Recorta el MBID y lo codifica en la ruta; si queda vacío rechaza con
    *   `TypeError` sin tocar la red (ver `requireMbid`).
-   * - Pide `inc=recordings` para que el crudo incluya `media` con sus `tracks`
-   *   (y `label-info` si la API lo devuelve), datos que `mappers › mapAlbumDetail`
-   *   normalizará a `AlbumDetail` + `Track[]`.
+   * - Pide `inc=recordings+artist-credits+labels` para que el crudo incluya
+   *   `media` con sus `tracks`, `artist-credit` como respaldo del grupo y
+   *   `label-info`, datos que `mappers › mapAlbumDetail` normalizará a
+   *   `AlbumDetail` + `Track[]`.
    * - Devuelve el JSON crudo sin normalizar.
    * - Pasa por `get()`: caché por URL, rate limiting y reintentos. Un `404` llega
    *   como `ApiError` con `status: 404` (no se reintenta ni se cachea).
    *
    * @param {string} mbid MBID del release.
    * @param {{ signal?: AbortSignal }} [options]
-   * @returns {Promise<any>} release crudo con `media`/`tracks`
+   * @returns {Promise<any>} release crudo con `media`/`tracks`, `artist-credit` y `label-info`
    */
   async function getRelease(mbid, { signal } = {}) {
     const id = requireMbid(mbid, 'getRelease');
-    return get(`/release/${encodeURIComponent(id)}`, { inc: 'recordings' }, { signal });
+    return get(
+      `/release/${encodeURIComponent(id)}`,
+      { inc: 'recordings+artist-credits+labels' },
+      { signal },
+    );
   }
 
   return { get, searchArtists, getArtist, getReleaseGroups, getReleaseGroup, getRelease };

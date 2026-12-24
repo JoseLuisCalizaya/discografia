@@ -658,7 +658,7 @@ describe('getReleaseGroup', () => {
     releases: [{ id: 'rel-1', status: 'Official', date: '1997-05-21' }],
   };
 
-  it('llama a /release-group/<mbid> con inc=releases y devuelve el crudo', async () => {
+  it('llama a /release-group/<mbid> con inc=releases+artist-credits y devuelve el crudo', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(RAW_GROUP));
     const { client } = createTestClient({ fetchImpl });
 
@@ -672,7 +672,7 @@ describe('getReleaseGroup', () => {
     );
     expect([...calledUrl.searchParams.keys()]).toStrictEqual(['fmt', 'inc']);
     expect(calledUrl.searchParams.get('fmt')).toBe('json');
-    expect(calledUrl.searchParams.get('inc')).toBe('releases');
+    expect(calledUrl.searchParams.get('inc')).toBe('releases+artist-credits');
     expect(fetchImpl.mock.calls[0][1]).toEqual({
       headers: { Accept: 'application/json' },
       signal: undefined,
@@ -687,7 +687,7 @@ describe('getReleaseGroup', () => {
 
     const calledUrl = new URL(fetchImpl.mock.calls[0][0]);
     expect(calledUrl.pathname).toBe('/ws/2/release-group/rg%2Fcon%20espacio');
-    expect(calledUrl.searchParams.get('inc')).toBe('releases');
+    expect(calledUrl.searchParams.get('inc')).toBe('releases+artist-credits');
   });
 
   it('pasa el AbortSignal al fetch y propaga la cancelación', async () => {
@@ -739,7 +739,7 @@ describe('getRelease', () => {
     ],
   };
 
-  it('llama a /release/<mbid> con inc=recordings y devuelve el crudo', async () => {
+  it('llama a /release/<mbid> con inc=recordings+artist-credits+labels y devuelve el crudo', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(RAW_RELEASE));
     const { client } = createTestClient({ fetchImpl });
 
@@ -753,7 +753,7 @@ describe('getRelease', () => {
     );
     expect([...calledUrl.searchParams.keys()]).toStrictEqual(['fmt', 'inc']);
     expect(calledUrl.searchParams.get('fmt')).toBe('json');
-    expect(calledUrl.searchParams.get('inc')).toBe('recordings');
+    expect(calledUrl.searchParams.get('inc')).toBe('recordings+artist-credits+labels');
     expect(fetchImpl.mock.calls[0][1]).toEqual({
       headers: { Accept: 'application/json' },
       signal: undefined,
@@ -768,7 +768,7 @@ describe('getRelease', () => {
 
     const calledUrl = new URL(fetchImpl.mock.calls[0][0]);
     expect(calledUrl.pathname).toBe('/ws/2/release/rel%2Fcon%20espacio');
-    expect(calledUrl.searchParams.get('inc')).toBe('recordings');
+    expect(calledUrl.searchParams.get('inc')).toBe('recordings+artist-credits+labels');
   });
 
   it('pasa el AbortSignal al fetch y propaga la cancelación', async () => {
