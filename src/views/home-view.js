@@ -13,6 +13,7 @@ import { catalog as defaultCatalog } from '@/services/catalog.js';
 /**
  * @typedef {object} CatalogSource
  * @property {(query: string, options?: { signal?: AbortSignal }) => Promise<Artist[]>} searchArtists
+ * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<string | null>} [findArtistImage]
  */
 /**
  * @typedef {object} RecentSearchesStore
@@ -34,6 +35,9 @@ import { catalog as defaultCatalog } from '@/services/catalog.js';
  *   una búsqueda con éxito (resultados o vacío) guarda el término; pulsar un
  *   término rellena el input y relanza `runSearch` al momento; «Limpiar» vacía
  *   el historial (`recentSearches` es inyectable para tests).
+ * - Fotos de los resultados: si el catálogo expone `findArtistImage`, se pasan
+ *   a `artist-results` para cargarlas de forma progresiva en segundo plano con
+ *   un `AbortController` propio; una nueva búsqueda o `reset` las cancela.
  *
  * Markup:
  * ```html
@@ -60,15 +64,23 @@ export function renderHomeView({
   const recent = el('div', { class: 'home-view__recent' });
   /** @type {AbortController | null} */
   let controller = null;
+  /** @type {AbortController | null} */
+  let photosController = null;
   let requestId = 0;
 
   /** @param {Node} node */
   const show = (node) => results.replaceChildren(node);
 
+  const cancelPhotos = () => {
+    photosController?.abort();
+    photosController = null;
+  };
+
   const reset = () => {
     requestId += 1;
     controller?.abort();
     controller = null;
+    cancelPhotos();
     results.replaceChildren();
     root.classList.add('view--home-idle');
   };
@@ -86,6 +98,7 @@ export function renderHomeView({
     const currentId = requestId;
     controller?.abort();
     controller = new AbortController();
+    cancelPhotos();
     const { signal } = controller;
 
     show(renderLoadingState({ message: 'Buscando artistas…' }));
@@ -107,7 +120,16 @@ export function renderHomeView({
         return;
       }
 
-      show(renderArtistResults({ artists, query: term }));
+      photosController = new AbortController();
+      show(
+        renderArtistResults({
+          artists,
+          query: term,
+          getArtistImage:
+            typeof catalog.findArtistImage === 'function' ? catalog.findArtistImage : undefined,
+          signal: photosController.signal,
+        }),
+      );
     } catch (error) {
       if (currentId !== requestId || signal.aborted || isAbortError(error) || !root.isConnected) {
         return;

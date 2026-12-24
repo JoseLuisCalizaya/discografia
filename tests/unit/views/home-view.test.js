@@ -481,3 +481,85 @@ describe('renderHomeView › búsquedas recientes', () => {
     ).toStrictEqual(['Radiohead']);
   });
 });
+
+describe('renderHomeView › fotos progresivas de resultados', () => {
+  const IMAGE_URL = 'https://r2.theaudiodb.com/images/media/artist/thumb/x.jpg/small';
+
+  it('pasa findArtistImage a las tarjetas y carga la foto en segundo plano sin frenar la búsqueda', async () => {
+    vi.useFakeTimers();
+    const pendingPhoto = deferred();
+    const searchArtists = vi.fn().mockResolvedValueOnce([makeArtist()]);
+    const findArtistImage = vi.fn().mockReturnValueOnce(pendingPhoto.promise);
+    const root = mount(renderHomeView({ catalog: { searchArtists, findArtistImage } }));
+
+    typeIn(root, 'Radiohead');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+
+    // Las tarjetas ya están pintadas con su inicial antes de que llegue la foto.
+    const avatar = resultsOf(root).querySelector('.artist-result__avatar');
+    expect(avatar).not.toBeNull();
+    expect(avatar.textContent).toBe('R');
+    expect(findArtistImage).toHaveBeenCalledTimes(1);
+    expect(findArtistImage).toHaveBeenCalledWith('mbid-1', {
+      signal: expect.any(AbortSignal),
+    });
+
+    pendingPhoto.resolve(IMAGE_URL);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const photo = avatar.querySelector('img.artist-result__photo');
+    expect(photo).not.toBeNull();
+    expect(photo.getAttribute('src')).toBe(IMAGE_URL);
+    photo.dispatchEvent(new Event('load'));
+    expect(photo.classList.contains('artist-result__photo--loaded')).toBe(true);
+  });
+
+  it('una nueva búsqueda aborta las fotos de los resultados anteriores', async () => {
+    vi.useFakeTimers();
+    const firstPhoto = deferred();
+    const searchArtists = vi
+      .fn()
+      .mockResolvedValueOnce([makeArtist({ mbid: 'viejo', name: 'Viejo' })])
+      .mockResolvedValueOnce([makeArtist({ mbid: 'nuevo', name: 'Nuevo' })]);
+    const findArtistImage = vi.fn().mockReturnValueOnce(firstPhoto.promise).mockResolvedValue(null);
+    const root = mount(renderHomeView({ catalog: { searchArtists, findArtistImage } }));
+
+    typeIn(root, 'viejo');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    const firstSignal = findArtistImage.mock.calls[0][1].signal;
+    expect(firstSignal.aborted).toBe(false);
+
+    typeIn(root, 'nuevo');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+
+    expect(firstSignal.aborted).toBe(true);
+    expect(resultsOf(root).querySelector('.artist-result__name').textContent).toBe('Nuevo');
+
+    // Aunque la foto antigua resuelva tarde, no debe pintarse en ninguna tarjeta.
+    firstPhoto.resolve(IMAGE_URL);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resultsOf(root).querySelector('.artist-result__photo')).toBeNull();
+  });
+
+  it('limpiar el campo (onReset) cancela las fotos pendientes', async () => {
+    vi.useFakeTimers();
+    const pendingPhoto = deferred();
+    const searchArtists = vi.fn().mockResolvedValueOnce([makeArtist()]);
+    const findArtistImage = vi.fn().mockReturnValueOnce(pendingPhoto.promise);
+    const root = mount(renderHomeView({ catalog: { searchArtists, findArtistImage } }));
+
+    typeIn(root, 'Radiohead');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    const photoSignal = findArtistImage.mock.calls[0][1].signal;
+    expect(photoSignal.aborted).toBe(false);
+
+    typeIn(root, '');
+
+    expect(photoSignal.aborted).toBe(true);
+    expect(resultsOf(root).childElementCount).toBe(0);
+
+    pendingPhoto.resolve(IMAGE_URL);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resultsOf(root).childElementCount).toBe(0);
+  });
+});
