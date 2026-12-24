@@ -1,19 +1,19 @@
 # Fuentes de datos
 
-Verificado el **21 de diciembre de 2026**. Las APIs cambian: si algo no coincide, revisa la documentación oficial antes de tocar el código.
+Verificado el **21 de diciembre de 2026** (TheAudioDB `artist-mb.php` ampliado el **23 de diciembre de 2026**). Las APIs cambian: si algo no coincide, revisa la documentación oficial antes de tocar el código.
 
 ## Resumen de la decisión
 
-| Fuente                | Uso en el proyecto                                  | Key                  | Límite                 | CORS |
-| --------------------- | --------------------------------------------------- | -------------------- | ---------------------- | ---- |
-| **MusicBrainz**       | Artistas y discografía (fuente de verdad)           | No                   | 1 req/s por IP         | Sí   |
-| **Cover Art Archive** | Portadas de cada release group                      | No                   | Sin límite publicado   | Sí   |
-| **iTunes Search API** | Previews de 30 s y portadas de respaldo             | No                   | ~20 req/min por IP     | Sí   |
-| Discogs               | (alternativa exhaustiva, no usada de inicio)        | Token gratuito       | 60 req/min autenticado | Sí   |
-| TheAudioDB            | (descartada como fuente principal)                  | Key `123` compartida | 30 req/min             | Sí   |
-| Last.fm               | Descartada: lecturas requieren Pro desde 1-dic-2026 | —                    | —                      | —    |
-| Deezer                | Descartada: cierra la API pública en enero de 2027  | —                    | —                      | No   |
-| Spotify               | Descartada: el tier Personal exige Premium          | —                    | —                      | —    |
+| Fuente                | Uso en el proyecto                                  | Key               | Límite                 | CORS |
+| --------------------- | --------------------------------------------------- | ----------------- | ---------------------- | ---- |
+| **MusicBrainz**       | Artistas y discografía (fuente de verdad)           | No                | 1 req/s por IP         | Sí   |
+| **Cover Art Archive** | Portadas de cada release group                      | No                | Sin límite publicado   | Sí   |
+| **iTunes Search API** | Previews de 30 s y portadas de respaldo             | No                | ~20 req/min por IP     | Sí   |
+| **TheAudioDB**        | Foto del artista en su ficha (opcional, por MBID)   | Key pública `123` | 30 req/min             | Sí   |
+| Discogs               | (alternativa exhaustiva, no usada de inicio)        | Token gratuito    | 60 req/min autenticado | Sí   |
+| Last.fm               | Descartada: lecturas requieren Pro desde 1-dic-2026 | —                 | —                      | —    |
+| Deezer                | Descartada: cierra la API pública en enero de 2027  | —                 | —                      | No   |
+| Spotify               | Descartada: el tier Personal exige Premium          | —                 | —                      | —    |
 
 ## MusicBrainz
 
@@ -72,24 +72,39 @@ Notas:
 - Términos de Apple: metadatos, artwork y previews se usan para promocionar el contenido de la tienda; incluir un enlace a Apple Music en el detalle del álbum.
 - **Fase 5 (implementado):** el único endpoint consumido es `search?entity=song` (previews de las pistas). `country` usa `config.defaultMarket` (ES por defecto), `limit` 25 (acotado 1..200), `term` = `artista álbum`. Las previews son opcionales: si iTunes falla o no hay resultados, el detalle del álbum sigue funcionando; cada pista con preview enlaza a `trackViewUrl` como `storeUrl` (Apple Music). `buscar artista` y `lookup?entity=album`/artwork quedan como previsión futura (portada de respaldo).
 
+## TheAudioDB (solo foto de artista)
+
+- Base: `https://www.theaudiodb.com/api/v1/json`
+- Documentación: <https://www.theaudiodb.com/free_music_api> · Términos: <https://www.theaudiodb.com/docs_terms_of_use.php>
+- Autenticación: clave pública gratuita `123` en la ruta (`/123/artist-mb.php`). No es un secreto; se puede cambiar con `VITE_THEAUDIODB_KEY`.
+- Endpoint usado: `GET /123/artist-mb.php?i=<mbid>` (coincidencia exacta por MBID de MusicBrainz; evita homónimos). Respuesta `{ "artists": [ … ] }` o `{ "artists": null }` si no existe.
+- CORS: `access-control-allow-origin: *`; se puede llamar directamente desde el navegador.
+- Límite: **30 peticiones por minuto** con la clave gratuita (`429` al superarlo). La app usa una cola de 2,1 s y caché de 10 min; solo se hace **una petición al entrar en la ficha de un artista**. Los avatares de la búsqueda siguen siendo monogramas locales (sin peticiones extra).
+- Uso: `strArtistThumb` como foto circular de `artist-header`. Se pide la variante `/small` (250 px) añadiendo `/small` a la URL; si no hay foto, falla la petición o la imagen no carga, se muestra el monograma. `mapArtistImage` exige `https:` y comprueba que `strMusicBrainzID` coincida con el MBID consultado.
+- Términos: contenido utilizable desde los endpoints oficiales; enlazar a TheAudioDB como fuente (figura en el pie de la app). La versión gratuita es para proyectos de desarrollo; no se publica en tiendas de apps.
+- **Fase 6 (ampliación, implementado):** cliente `services/theaudiodb/client.js`, mapper `services/theaudiodb/mappers.js`, `catalog.findArtistImage`, carga no bloqueante en `artist-view`, avatar en `artist-header` y atribución en `app-footer`.
+
 ## Pruebas realizadas (21-dic-2026, artista: Radiohead)
 
-| Prueba                                               | Resultado                                                                                                    |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| MusicBrainz `release-group?artist=…` (6 páginas)     | 588 release groups: 389 `Album`, 93 `Single`, 56 `Broadcast`, 29 `EP`, 18 `Other`; 395 con secundario `Live` |
-| MusicBrainz CORS                                     | `access-control-allow-origin: *`                                                                             |
-| iTunes `lookup?id=657515&entity=album&limit=200`     | 46 colecciones en 1 petición, todas `collectionType: Album`                                                  |
-| iTunes CORS                                          | `access-control-allow-origin: *`                                                                             |
-| TheAudioDB `discography.php?s=radiohead` (key `123`) | 1 solo álbum → no sirve como fuente principal                                                                |
-| Discogs sin token                                    | `HTTP 401`                                                                                                   |
-| Deezer `artist/399/albums`                           | `HTTP 200`, sin cabecera CORS; cierre de la API pública anunciado para enero de 2027                         |
+| Prueba                                               | Resultado                                                                                                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MusicBrainz `release-group?artist=…` (6 páginas)     | 588 release groups: 389 `Album`, 93 `Single`, 56 `Broadcast`, 29 `EP`, 18 `Other`; 395 con secundario `Live`                                      |
+| MusicBrainz CORS                                     | `access-control-allow-origin: *`                                                                                                                  |
+| iTunes `lookup?id=657515&entity=album&limit=200`     | 46 colecciones en 1 petición, todas `collectionType: Album`                                                                                       |
+| iTunes CORS                                          | `access-control-allow-origin: *`                                                                                                                  |
+| TheAudioDB `discography.php?s=radiohead` (key `123`) | 1 solo álbum → no sirve como fuente de discografía                                                                                                |
+| TheAudioDB `artist-mb.php?i=<mbid>` (23-dic-2026)    | `200` y `strMusicBrainzID` exacto para Radiohead, Pink Floyd, Soda Stereo, Carla Morrison y James Morrison; MBID inexistente → `{"artists":null}` |
+| TheAudioDB CORS                                      | `access-control-allow-origin: *`                                                                                                                  |
+| TheAudioDB imagen `strArtistThumb` (+ `/small`)      | `200 image/jpeg`; 250 px ≈ 15–35 kB (original ≈ 56–105 kB)                                                                                        |
+| Discogs sin token                                    | `HTTP 401`                                                                                                                                        |
+| Deezer `artist/399/albums`                           | `HTTP 200`, sin cabecera CORS; cierre de la API pública anunciado para enero de 2027                                                              |
 
 ## Alternativas descartadas
 
 - **Spotify Web API:** el tier Personal (ex Development Mode) exige que el dueño de la app tenga Spotify Premium, además de límites de usuarios y un backend obligatorio para Client Credentials. Sin Premium no es viable.
 - **Deezer API:** sin key para endpoints públicos, pero sin CORS y con cierre de `developers.deezer.com` y del acceso público sin autenticación anunciado para enero de 2027.
 - **Last.fm:** desde el 1-dic-2026 las lecturas requieren Last.fm Pro en la cuenta dueña de la key (`error 33: Pro Required`); además su catálogo es de popularidad, no una discografía completa.
-- **TheAudioDB:** la key gratuita compartida (`123`) recorta la API (la discografía devolvió 1 álbum en la prueba); la versión completa es de pago (Patreon).
+- **TheAudioDB:** descartada como fuente de discografía (la key gratuita `123` devolvió 1 solo álbum); se usa únicamente para la foto del artista por MBID, con fallback a monograma. La versión completa es de pago (Patreon).
 - **Discogs:** buena alternativa exhaustiva (necesita token personal gratuito, 60 req/min), pero su modelo de datos (masters vs releases, ediciones) requiere más normalización. Se puede añadir en el futuro detrás de `services/catalog.js`.
 - **Audius / Jamendo:** catálogos independientes o Creative Commons; no cubren artistas comerciales.
 - **Apple Music API:** requiere Apple Developer Program (99 USD/año).

@@ -12,7 +12,8 @@ El requisito central es encontrar **todos los álbumes** de un artista. El desar
 1. **MusicBrainz** como fuente de verdad para artistas y discografía (release groups con tipo y fecha).
 2. **Cover Art Archive** para portadas.
 3. **iTunes Search API** como complemento opcional para previews de 30 s y portadas de respaldo.
-4. Toda integración externa queda detrás de `services/catalog.js` para poder cambiar de proveedor sin tocar la UI.
+4. **TheAudioDB** (ampliación posterior) como complemento opcional solo para la foto del artista en la ficha, consultada por MBID exacto con la clave pública `123`; el avatar de la búsqueda mantiene el monograma local.
+5. Toda integración externa queda detrás de `services/catalog.js` para poder cambiar de proveedor sin tocar la UI.
 
 ## Consecuencias
 
@@ -26,6 +27,6 @@ El requisito central es encontrar **todos los álbumes** de un artista. El desar
 - **Deezer API:** descartada por cierre anunciado de la API pública (enero 2027).
 - **Last.fm:** descartada (lecturas con Pro desde diciembre 2026; discografía por popularidad).
 - **Discogs:** buena alternativa exhaustiva, pero requiere token y un modelo de datos más complejo; pospuesta.
-- **TheAudioDB:** versión gratuita demasiado recortada; pospuesta como fuente de biografías.
+- **TheAudioDB:** versión gratuita demasiado recortada para discografía o biografías; aceptada solo como fuente opcional de fotos de artista por MBID.
 
 Detalle completo en [`../api-sources.md`](../api-sources.md).

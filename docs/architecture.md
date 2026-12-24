@@ -5,7 +5,7 @@
 1. **Separación por capas con dependencias en un solo sentido.** Las capas superiores conocen a las inferiores; nunca al contrario.
 2. **Los detalles de las APIs externas no salen de `services/`.** Las vistas y componentes trabajan con modelos de dominio (`Artist`, `ReleaseGroup`, `Album`, …), no con campos como `first-release-date` o `primary-type`.
 3. **Lógica de negocio pura y testeable.** `domain/` y `utils/` no tocan DOM, red ni almacenamiento.
-4. **Sin backend ni secretos.** MusicBrainz, Cover Art Archive e iTunes Search permiten CORS y no requieren API key, así que la app es 100 % estática.
+4. **Sin backend ni secretos.** MusicBrainz, Cover Art Archive, iTunes Search y TheAudioDB (con su clave pública compartida `123`) permiten CORS, así que la app es 100 % estática.
 5. **Seguridad por defecto.** Ningún dato externo se inyecta con `innerHTML`; todo el texto pasa por `textContent` mediante `lib/dom.js › el()`.
 6. **Tolerancia a fallos.** Toda llamada externa pasa por caché, limitador de tasa y reintentos con backoff.
 
@@ -32,6 +32,7 @@
                                 │ services/musicbrainz         │
                                 │ services/coverart            │  Adaptadores de APIs
                                 │ services/itunes              │
+                                │ services/theaudiodb          │
                                 └───────────────┬──────────────┘
                                                 ▼
                     ┌───────────────────────┐   ┌──────────────────────┐
@@ -54,9 +55,9 @@
 
 ## 3. Flujo de datos
 
-> **Convención de mappers:** los clientes de `services/musicbrainz/` e `services/itunes/`
-> devuelven los datos **crudos** tal y como llegan de la API; solo `mappers.js` los
-> convierte en modelos de dominio (`Artist`, `ReleaseGroup`, …). Las vistas nunca ven
+> **Convención de mappers:** los clientes de `services/musicbrainz/`, `services/itunes/` y
+> `services/theaudiodb/` devuelven los datos **crudos** tal y como llegan de la API; solo
+> `mappers.js` los convierte en modelos de dominio (`Artist`, `ReleaseGroup`, …). Las vistas nunca ven
 > campos nativos como `first-release-date` o `primary-type`.
 
 ### Búsqueda de artista (`#/`)
@@ -78,8 +79,9 @@
 2. El cliente pagina `release-group?artist=<mbid>&release-group-status=website-default` con `limit=100` y `offset`, respetando 1 req/s.
 3. `musicbrainz.mappers › mapReleaseGroup` clasifica cada grupo crudo (`studio`, `ep`, `single`, `live`, `compilation`, `other`), calcula su `coverUrl` (con `coverart/client.js › getCoverUrl(mbid, 500)`) y lo normaliza a `ReleaseGroup`. La clasificación vive aquí porque depende de los campos nativos de MusicBrainz (`primary-type`, `secondary-types`).
 4. `domain/release-group.js` solo agrupa, ordena y resume los grupos **ya normalizados** (`groupByCategory`, `sortByReleaseDate`, `summarizeSections`).
-5. Con los datos, `artist-view` compone `artist-header` (nombre, metadatos y resumen de `summarizeSections`), `album-filters` (categorías con datos) y el panel `#album-panel` (`role="tabpanel"`) con `album-grid` / `album-card`. Cambiar de pestaña solo sustituye la rejilla del panel, sin re-renderizar filtros ni repetir la petición. El `coverUrl` de cada `ReleaseGroup` se usa como `src` de la imagen y, si falla (404), se muestra un placeholder.
-6. Si el artista no tiene lanzamientos se muestra la cabecera junto a un `empty-state`; si la petición falla, `error-message` con reintento (salvo 404/`NotFoundError`). Un MBID ausente o en blanco muestra `empty-state` sin llamar al catálogo.
+5. Con los datos, `artist-view` compone `artist-header` (avatar con monograma, nombre, metadatos y resumen de `summarizeSections`), `album-filters` (categorías con datos) y el panel `#album-panel` (`role="tabpanel"`) con `album-grid` / `album-card`. Cambiar de pestaña solo sustituye la rejilla del panel, sin re-renderizar filtros ni repetir la petición. El `coverUrl` de cada `ReleaseGroup` se usa como `src` de la imagen y, si falla (404), se muestra un placeholder.
+6. Tras pintar la cabecera, `artist-view` lanza en segundo plano `catalog.findArtistImage(mbid, { signal })` (solo si existe el artista y el catálogo expone el método). El cliente TheAudioDB consulta `GET /api/v1/json/123/artist-mb.php?i=<mbid>` con su propia cola de 30 req/min y caché; `theaudiodb.mappers › mapArtistImage` valida la coincidencia de MBID, exige URL `https:` y añade `/small` (250 px). Si llega una URL, se sustituye solo `artist-header` por una cabecera con foto circular; si falta, falla o la imagen no carga, se mantiene el monograma sin mostrar errores.
+7. Si el artista no tiene lanzamientos se muestra la cabecera junto a un `empty-state`; si la petición falla, `error-message` con reintento (salvo 404/`NotFoundError`). Un MBID ausente o en blanco muestra `empty-state` sin llamar al catálogo.
 
 ### Detalle de álbum (`#/album/:mbid`)
 
@@ -110,7 +112,7 @@ El shell incluye un enlace «Saltar al contenido» (`a.skip-link[href="#main"]`)
 
 | Mecanismo     | Dónde                                       | Detalle                                                                                                                   |
 | ------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Rate limiting | `lib/rate-limiter.js`                       | Cola secuencial: MusicBrainz 1 req/s (1100 ms), iTunes 1 req/3 s                                                          |
+| Rate limiting | `lib/rate-limiter.js`                       | Cola secuencial: MusicBrainz 1 req/s (1100 ms), iTunes 1 req/3 s, TheAudioDB 1 req/2,1 s (30/min)                         |
 | Reintentos    | `lib/http.js`                               | Backoff exponencial en red, 429 y 5xx; respeta `Retry-After`. MusicBrainz: 4 reintentos, base 1 s (503 «busy»)            |
 | Caché         | `lib/cache.js`                              | En memoria con TTL de 10 min, clave = URL completa                                                                        |
 | Cancelación   | `fetchJson({ signal })`                     | `AbortController` en las vistas para descartar peticiones obsoletas                                                       |
@@ -121,6 +123,7 @@ Reglas de la API que hay que respetar siempre:
 - **MusicBrainz:** máximo 1 petición por segundo por IP; ante `503` reintentar con espera (la API tiene límite global y a veces está saturada).
 - **iTunes:** ~20 peticiones por minuto por IP; cachear y no pedir por cada tecla. En la Fase 5 solo se usa `search?entity=song` para previews opcionales; un fallo de iTunes no rompe el detalle del álbum.
 - **Cover Art Archive:** las portadas se usan por URL; si responde 404 se muestra un placeholder local.
+- **TheAudioDB:** 30 peticiones por minuto con la clave pública `123`; solo se pide la foto del artista al abrir su ficha (una petición por artista, cacheada 10 min) y cualquier fallo se ignora. El pie enlaza a TheAudioDB como atribución.
 
 ## 6. Manejo de errores
 
@@ -135,7 +138,7 @@ Cada vista debe cubrir: **cargando** (`loading-state`), **vacío** (`empty-state
 ## 7. Pruebas
 
 - Vitest en entorno `node` por defecto; los tests viven en `tests/unit/` replicando la ruta de `src/`.
-- Se prueban primero las piezas puras y la infraestructura: `domain/release-group`, `lib/http` (con `fetch` simulado), `lib/rate-limiter`, `lib/cache`, `lib/abort`, `lib/text`, `lib/storage`, `lib/recent-searches`, `utils/format`, `utils/artist-format`, `services/itunes` y `app/router`.
+- Se prueban primero las piezas puras y la infraestructura: `domain/release-group`, `lib/http` (con `fetch` simulado), `lib/rate-limiter`, `lib/cache`, `lib/abort`, `lib/text`, `lib/storage`, `lib/recent-searches`, `utils/format`, `utils/artist-format`, `services/itunes`, `services/theaudiodb` y `app/router`.
 - El alias `@/` funciona también en los tests (configurado en `vite.config.js`).
 - **Shell y accesibilidad:** `tests/unit/app/app.test.js` cubre el skip link (enfoca `main` sin cambiar el hash ni navegar a `not-found`), la estructura header/main/footer y el cambio a ruta desconocida; `not-found-view.test.js` cubre la vista.
 - **Tests de componentes y vistas (DOM):** el archivo empieza con `// @vitest-environment jsdom` (jsdom es devDependency) y vive en `tests/unit/components/` o `tests/unit/views/` (p. ej. `home-view.test.js`, `artist-view.test.js`, `album-view.test.js`). ESLint expone globals de Node y de navegador para todos los tests.
