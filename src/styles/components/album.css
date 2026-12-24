@@ -171,7 +171,8 @@ a.album-detail__artist:active {
   .album-detail {
     grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
     align-items: end;
-    gap: var(--space-8);
+    /* Poco hueco horizontal: el texto queda pegado al borde derecho de la portada. */
+    gap: var(--space-6) var(--space-4);
   }
 
   .album-detail__cover-wrap {
