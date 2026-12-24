@@ -2,8 +2,9 @@
  * Configuración pública de la aplicación.
  *
  * Vite solo expone al navegador las variables de entorno que empiezan por `VITE_`.
- * Aquí no hay secretos: las APIs elegidas (MusicBrainz, Cover Art Archive e iTunes)
- * son abiertas. Los valores por defecto permiten arrancar sin crear un `.env`.
+ * Aquí no hay secretos: las APIs elegidas (MusicBrainz, Cover Art Archive, iTunes
+ * y TheAudioDB con su clave pública compartida) son abiertas. Los valores por
+ * defecto permiten arrancar sin crear un `.env`.
  */
 
 const env = import.meta.env;
@@ -17,6 +18,9 @@ export const config = Object.freeze({
     musicbrainzBaseUrl: env.VITE_MUSICBRAINZ_BASE_URL ?? 'https://musicbrainz.org/ws/2',
     coverArtBaseUrl: env.VITE_COVERART_BASE_URL ?? 'https://coverartarchive.org',
     itunesBaseUrl: env.VITE_ITUNES_BASE_URL ?? 'https://itunes.apple.com',
+    theaudiodbBaseUrl: env.VITE_THEAUDIODB_BASE_URL ?? 'https://www.theaudiodb.com/api/v1/json',
+    /** Clave pública gratuita de TheAudioDB (no es un secreto). */
+    theaudiodbKey: String(env.VITE_THEAUDIODB_KEY ?? '123').trim() || '123',
   }),
 
   limits: Object.freeze({
@@ -32,6 +36,8 @@ export const config = Object.freeze({
     musicbrainzRetryBaseDelayMs: 1000,
     /** iTunes Search: ~20 peticiones por minuto por IP. */
     itunesMinIntervalMs: 3000,
+    /** TheAudioDB: 30 peticiones por minuto con la clave pública gratuita. */
+    theaudiodbMinIntervalMs: 2100,
     /** Tiempo de vida de las respuestas de catálogo en la caché en memoria. */
     cacheTtlMs: 10 * 60 * 1000,
     /** Espera del buscador antes de lanzar la petición. */

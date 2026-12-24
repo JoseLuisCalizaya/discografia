@@ -52,6 +52,7 @@ describe('startApp', () => {
     expect(footer.matches('footer.app-footer')).toBe(true);
     expect(footer.textContent).toContain('MusicBrainz');
     expect(footer.textContent).toContain('iTunes Search API');
+    expect(footer.textContent).toContain('TheAudioDB');
 
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
   });

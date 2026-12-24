@@ -401,3 +401,130 @@ describe('renderArtistView › cancelación y desmontaje', () => {
     expect(root.querySelector('.loading-state')).not.toBeNull();
   });
 });
+
+describe('renderArtistView › foto del artista (TheAudioDB)', () => {
+  const IMAGE_URL = 'https://r2.theaudiodb.com/images/media/artist/thumb/x.jpg/small';
+
+  it('pide la foto por MBID tras pintar la cabecera y la muestra al resolver', async () => {
+    const pendingImage = deferred();
+    const findArtistImage = vi.fn().mockReturnValueOnce(pendingImage.promise);
+    const getArtistDiscography = vi.fn().mockResolvedValueOnce(makeDiscography());
+    const root = mount(
+      renderArtistView({
+        mbid: ARTIST_MBID,
+        catalog: { getArtistDiscography, findArtistImage },
+      }),
+    );
+
+    await flushMicrotasks();
+
+    expect(findArtistImage).toHaveBeenCalledTimes(1);
+    expect(findArtistImage).toHaveBeenCalledWith(ARTIST_MBID, {
+      signal: expect.any(AbortSignal),
+    });
+    expect(root.querySelector('.artist-header__monogram')).not.toBeNull();
+    expect(root.querySelector('.artist-header__image')).toBeNull();
+
+    pendingImage.resolve(`  ${IMAGE_URL}  `);
+    await flushMicrotasks();
+
+    const image = root.querySelector('.artist-header__image');
+    expect(image).not.toBeNull();
+    expect(image.getAttribute('src')).toBe(IMAGE_URL);
+    expect(image.getAttribute('alt')).toBe('Foto de Radiohead');
+    expect(root.querySelector('h1#artist-title').textContent).toBe('Radiohead');
+    expect(root.querySelector('.artist-header__summary').textContent).toBe('2 álbumes · 1 EP');
+    expect(root.querySelector('.album-filters')).not.toBeNull();
+  });
+
+  it('mantiene el monograma y no muestra error si la foto falla o devuelve un valor vacío', async () => {
+    const failing = mount(
+      renderArtistView({
+        mbid: ARTIST_MBID,
+        catalog: {
+          getArtistDiscography: vi.fn().mockResolvedValueOnce(makeDiscography()),
+          findArtistImage: vi.fn().mockRejectedValueOnce(new Error('sin red')),
+        },
+      }),
+    );
+    await flushMicrotasks();
+
+    expect(failing.querySelector('.artist-header__monogram')).not.toBeNull();
+    expect(failing.querySelector('.error-message')).toBeNull();
+    expect(failing.querySelector('#album-panel')).not.toBeNull();
+
+    const empty = mount(
+      renderArtistView({
+        mbid: ARTIST_MBID,
+        catalog: {
+          getArtistDiscography: vi.fn().mockResolvedValueOnce(makeDiscography()),
+          findArtistImage: vi.fn().mockResolvedValueOnce(null),
+        },
+      }),
+    );
+    await flushMicrotasks();
+
+    expect(empty.querySelector('.artist-header__monogram')).not.toBeNull();
+    expect(empty.querySelector('.artist-header__image')).toBeNull();
+  });
+
+  it.each([
+    ['javascript', 'javascript:alert(1)'],
+    ['http', 'http://example.test/foto.jpg'],
+    ['cadena vacía', '   '],
+  ])('ignora una URL no https (%s) y mantiene el monograma', async (_caso, imageUrl) => {
+    const root = mount(
+      renderArtistView({
+        mbid: ARTIST_MBID,
+        catalog: {
+          getArtistDiscography: vi.fn().mockResolvedValueOnce(makeDiscography()),
+          findArtistImage: vi.fn().mockResolvedValueOnce(imageUrl),
+        },
+      }),
+    );
+    await flushMicrotasks();
+
+    expect(root.querySelector('.artist-header__monogram')).not.toBeNull();
+    expect(root.querySelector('.artist-header__image')).toBeNull();
+  });
+
+  it('no pinta la foto si la vista se desmontó antes de resolver', async () => {
+    const pendingImage = deferred();
+    const root = mount(
+      renderArtistView({
+        mbid: ARTIST_MBID,
+        catalog: {
+          getArtistDiscography: vi.fn().mockResolvedValueOnce(makeDiscography()),
+          findArtistImage: vi.fn().mockReturnValueOnce(pendingImage.promise),
+        },
+      }),
+    );
+    await flushMicrotasks();
+
+    root.remove();
+    pendingImage.resolve(IMAGE_URL);
+    await flushMicrotasks();
+
+    expect(root.querySelector('.artist-header__image')).toBeNull();
+  });
+
+  it('también pide la foto cuando el artista no tiene lanzamientos', async () => {
+    const findArtistImage = vi.fn().mockResolvedValueOnce(IMAGE_URL);
+    const root = mount(
+      renderArtistView({
+        mbid: ARTIST_MBID,
+        catalog: {
+          getArtistDiscography: vi
+            .fn()
+            .mockResolvedValueOnce({ artist: makeArtist(), sections: [] }),
+          findArtistImage,
+        },
+      }),
+    );
+    await flushMicrotasks();
+
+    expect(findArtistImage).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('.artist-header__image')).not.toBeNull();
+    expect(root.querySelector('.empty-state')).not.toBeNull();
+  });
+});

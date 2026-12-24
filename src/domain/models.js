@@ -20,10 +20,10 @@
  * @property {string | null} type Tipo de artista ("Person", "Group", …), si se conoce.
  * @property {string | null} disambiguation Texto que distingue homónimos; `null` si está vacío.
  * @property {ArtistLifeSpan} lifeSpan Años de actividad normalizados.
- * @property {string | null} imageUrl Foto del artista. MusicBrainz no la suministra y
- *   Cover Art Archive solo contiene portadas de lanzamientos: por ahora siempre es `null`.
- *   Reservado para una fuente futura (Wikimedia Commons, TheAudioDB…). Mientras sea `null`,
- *   la interfaz muestra un avatar/monograma de respaldo.
+ * @property {string | null} imageUrl Foto del artista. MusicBrainz no la suministra
+ *   (el mapper devuelve `null`), así que la vista de artista la carga aparte con
+ *   `catalog.findArtistImage` (TheAudioDB por MBID) y la interfaz cae al
+ *   avatar/monograma cuando falta o falla.
  */
 
 /**

@@ -4,6 +4,7 @@ import { ApiError } from '@/domain/errors.js';
 import { catalog, createCatalog } from '@/services/catalog.js';
 import { createItunesClient } from '@/services/itunes/client.js';
 import { createMusicBrainzClient } from '@/services/musicbrainz/client.js';
+import { createTheAudioDbClient } from '@/services/theaudiodb/client.js';
 import itunesSearchFixture from '../../fixtures/itunes-search-songs.json';
 import artistsResponse from '../../fixtures/musicbrainz-artists.json';
 import releaseGroupDetailResponse from '../../fixtures/musicbrainz-release-group.json';
@@ -891,5 +892,125 @@ describe('catalog › integración de findPreviews', () => {
       }),
     ).rejects.toMatchObject({ name: 'ApiError', status: 404 });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('createCatalog › findArtistImage', () => {
+  const ARTIST_MBID = 'a74b1b7f-71a5-4011-9441-d0b5e4122711';
+  const THUMB_URL = 'https://r2.theaudiodb.com/images/media/artist/thumb/x.jpg';
+
+  /** Fuente de TheAudioDB falsa con `getArtistByMbid` simulado. */
+  function createFakeTheAudioDb(rawArtist = null) {
+    const getArtistByMbid = vi.fn().mockResolvedValue(rawArtist);
+    return { theaudiodb: { getArtistByMbid }, getArtistByMbid };
+  }
+
+  it('delega en TheAudioDB con el MBID y reenvía las opciones; devuelve la URL /small', async () => {
+    const raw = {
+      strMusicBrainzID: ARTIST_MBID,
+      strArtistThumb: THUMB_URL,
+    };
+    const { theaudiodb, getArtistByMbid } = createFakeTheAudioDb(raw);
+    const controller = new AbortController();
+
+    const url = await createCatalog({ theaudiodb }).findArtistImage(ARTIST_MBID, {
+      signal: controller.signal,
+    });
+
+    expect(typeof catalog.findArtistImage).toBe('function');
+    expect(url).toBe(`${THUMB_URL}/small`);
+    expect(getArtistByMbid).toHaveBeenCalledTimes(1);
+    expect(getArtistByMbid).toHaveBeenCalledWith(ARTIST_MBID, { signal: controller.signal });
+  });
+
+  it('devuelve null si TheAudioDB no encuentra al artista, no hay foto o el MBID no coincide', async () => {
+    for (const raw of [
+      null,
+      {},
+      { strMusicBrainzID: ARTIST_MBID, strArtistThumb: '' },
+      { strMusicBrainzID: 'otro', strArtistThumb: THUMB_URL },
+    ]) {
+      const { theaudiodb } = createFakeTheAudioDb(raw);
+      await expect(createCatalog({ theaudiodb }).findArtistImage(ARTIST_MBID)).resolves.toBeNull();
+    }
+  });
+
+  it('propaga los errores de TheAudioDB sin envolverlos', async () => {
+    const apiError = new ApiError('La API respondió 503', { status: 503 });
+    const getArtistByMbid = vi.fn().mockRejectedValue(apiError);
+
+    await expect(
+      createCatalog({ theaudiodb: { getArtistByMbid } }).findArtistImage(ARTIST_MBID),
+    ).rejects.toBe(apiError);
+  });
+});
+
+describe('catalog › integración de findArtistImage', () => {
+  const ARTIST_MBID = 'a74b1b7f-71a5-4011-9441-d0b5e4122711';
+  const THUMB_URL = 'https://r2.theaudiodb.com/images/media/artist/thumb/x.jpg';
+
+  /** Catálogo con el cliente TheAudioDB real y red/limiter/caché simulados. */
+  function createIntegratedTheAudioDbCatalog(fetchImpl) {
+    const theaudiodb = createTheAudioDbClient({
+      fetchImpl,
+      limiter: { schedule: (task) => task() },
+      cache: { get: () => undefined, set: () => undefined },
+    });
+    return createCatalog({ theaudiodb });
+  }
+
+  it('consulta artist-mb.php con el MBID y devuelve la foto en tamaño /small', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({
+        artists: [{ strMusicBrainzID: ARTIST_MBID, strArtistThumb: THUMB_URL }],
+      }),
+    });
+
+    const url = await createIntegratedTheAudioDbCatalog(fetchImpl).findArtistImage(ARTIST_MBID);
+
+    expect(url).toBe(`${THUMB_URL}/small`);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const calledUrl = new URL(fetchImpl.mock.calls[0][0]);
+    expect(calledUrl.origin + calledUrl.pathname).toBe(
+      'https://www.theaudiodb.com/api/v1/json/123/artist-mb.php',
+    );
+    expect(calledUrl.searchParams.get('i')).toBe(ARTIST_MBID);
+  });
+
+  it('con artists null devuelve null y propaga un error HTTP como ApiError', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ artists: null }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        headers: { get: () => null },
+        json: async () => ({}),
+      });
+    const catalogInstance = createIntegratedTheAudioDbCatalog(fetchImpl);
+
+    await expect(catalogInstance.findArtistImage(ARTIST_MBID)).resolves.toBeNull();
+    await expect(catalogInstance.findArtistImage(ARTIST_MBID)).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 404,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('con MBID vacío devuelve null sin tocar la red', async () => {
+    const fetchImpl = vi.fn();
+
+    await expect(
+      createIntegratedTheAudioDbCatalog(fetchImpl).findArtistImage('   '),
+    ).resolves.toBeNull();
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

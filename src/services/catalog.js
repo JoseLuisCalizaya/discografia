@@ -8,6 +8,8 @@ import {
   mapReleaseGroup,
   selectRelease,
 } from '@/services/musicbrainz/mappers.js';
+import { theaudiodbClient } from '@/services/theaudiodb/client.js';
+import { mapArtistImage } from '@/services/theaudiodb/mappers.js';
 
 /** @typedef {import('@/domain/models.js').AlbumDetail} AlbumDetail */
 /** @typedef {import('@/domain/models.js').Artist} Artist */
@@ -25,19 +27,25 @@ import {
  * @typedef {object} ItunesSource
  * @property {(term: string, options?: { signal?: AbortSignal, limit?: number, country?: string }) => Promise<Record<string, any>[]>} searchSongs
  */
+/**
+ * @typedef {object} TheAudioDbSource
+ * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<Record<string, any> | null>} getArtistByMbid
+ */
 
 /**
  * Fachada del catálogo.
  *
  * Es la ÚNICA puerta de entrada que usan las vistas para obtener datos musicales.
- * Internamente combina MusicBrainz (discografía), Cover Art Archive (portadas)
- * e iTunes (previews opcionales). Si algún día cambia la fuente, solo se toca esta capa.
+ * Internamente combina MusicBrainz (discografía), Cover Art Archive (portadas),
+ * iTunes (previews opcionales) y TheAudioDB (foto del artista, opcional). Si algún
+ * día cambia la fuente, solo se toca esta capa.
  *
  * Implementado:
  *  - searchArtists(query, { signal })       → Promise<Artist[]>
  *  - getArtistDiscography(mbid, { signal }) → Promise<{ artist: Artist, sections: AlbumSection[] }>
  *  - getAlbumDetail(mbid, { signal })       → Promise<AlbumDetail>
  *  - findPreviews({ artistName, albumTitle }, { signal? }) → Promise<Map<string, TrackPreview>>
+ *  - findArtistImage(mbid, { signal? })     → Promise<string | null>
  *
  * Los modelos de dominio viven en `@/domain/models.js`. Esta fachada siempre
  * devuelve objetos normalizados, nunca la respuesta cruda de una API.
@@ -45,9 +53,14 @@ import {
  * @param {{
  *   musicbrainz?: MusicBrainzSource,
  *   itunes?: ItunesSource,
+ *   theaudiodb?: TheAudioDbSource,
  * }} [deps]
  */
-export function createCatalog({ musicbrainz = musicbrainzClient, itunes = itunesClient } = {}) {
+export function createCatalog({
+  musicbrainz = musicbrainzClient,
+  itunes = itunesClient,
+  theaudiodb = theaudiodbClient,
+} = {}) {
   /**
    * Busca artistas por nombre y devuelve `Artist[]` normalizados.
    *
@@ -164,7 +177,26 @@ export function createCatalog({ musicbrainz = musicbrainzClient, itunes = itunes
     return mapItunesPreviews(rawResults);
   }
 
-  return { searchArtists, getArtistDiscography, getAlbumDetail, findPreviews };
+  /**
+   * Busca la foto de un artista en TheAudioDB por su MBID exacto de MusicBrainz.
+   *
+   * - Consulta `theaudiodb.getArtistByMbid(mbid, options)` y normaliza la
+   *   respuesta con `mapArtistImage` (URL `https:` en tamaño `/small` o `null`).
+   * - Un MBID vacío o un artista sin foto devuelven `null`; la UI mantiene su
+   *   monograma de respaldo.
+   * - Los errores (`ApiError`, cancelación) se propagan sin envolver: la foto
+   *   es opcional y la vista decide ignorarlos.
+   *
+   * @param {string} mbid MBID del artista en MusicBrainz.
+   * @param {{ signal?: AbortSignal }} [options]
+   * @returns {Promise<string | null>}
+   */
+  async function findArtistImage(mbid, options = {}) {
+    const rawArtist = await theaudiodb.getArtistByMbid(mbid, options);
+    return mapArtistImage(rawArtist, mbid);
+  }
+
+  return { searchArtists, getArtistDiscography, getAlbumDetail, findPreviews, findArtistImage };
 }
 
 /** Instancia compartida por las vistas. */

@@ -14,6 +14,7 @@ import { catalog as defaultCatalog } from '@/services/catalog.js';
 /**
  * @typedef {object} CatalogSource
  * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<{ artist: Artist, sections: AlbumSection[] }>} getArtistDiscography
+ * @property {(mbid: string, options?: { signal?: AbortSignal }) => Promise<string | null>} [findArtistImage]
  */
 
 /**
@@ -30,6 +31,11 @@ import { catalog as defaultCatalog } from '@/services/catalog.js';
  *   cabecera y un `empty-state`; si falta el MBID no se llama al catálogo.
  * - `error`: `error-message` con reintento; reintentar repite la carga con un
  *   `AbortController` nuevo.
+ *
+ * Tras mostrar la cabecera, si `catalog.findArtistImage` está disponible, pide
+ * en segundo plano la foto del artista a TheAudioDB por su MBID; al llegar
+ * sustituye solo la cabecera por una con la imagen. Cualquier fallo se ignora:
+ * la cabecera mantiene el monograma de respaldo.
  *
  * Cada carga aborta la anterior y usa un contador de petición para ignorar
  * respuestas obsoletas aunque la fuente ignore el `signal`. Si la vista ya no
@@ -66,11 +72,62 @@ export function renderArtistView({ mbid, catalog = defaultCatalog } = {}) {
   /** @type {AbortController | null} */
   let controller = null;
   let requestId = 0;
+  /** @type {AbortController | null} */
+  let imageController = null;
+  let imageId = 0;
 
   /** @param {...Node} nodes */
   const show = (...nodes) => root.replaceChildren(...nodes);
 
+  const cancelImage = () => {
+    imageId += 1;
+    imageController?.abort();
+    imageController = null;
+  };
+
+  /**
+   * Carga opcional de la foto del artista tras pintar la cabecera.
+   *
+   * @param {Artist} artist
+   * @param {string} summary
+   * @param {HTMLElement} header
+   */
+  async function loadArtistImage(artist, summary, header) {
+    const findArtistImage = catalog.findArtistImage;
+    if (typeof findArtistImage !== 'function') return;
+
+    imageId += 1;
+    const currentImageId = imageId;
+    imageController?.abort();
+    imageController = new AbortController();
+    const { signal } = imageController;
+
+    try {
+      const imageUrl = await findArtistImage(id, { signal });
+      if (
+        currentImageId !== imageId ||
+        signal.aborted ||
+        !root.isConnected ||
+        !header.isConnected
+      ) {
+        return;
+      }
+
+      const cleanUrl = typeof imageUrl === 'string' ? imageUrl.trim() : '';
+      if (!/^https:\/\//i.test(cleanUrl)) return;
+
+      header.replaceWith(
+        renderArtistHeader({ artist: { ...artist, imageUrl: cleanUrl }, summary }),
+      );
+    } catch {
+      // Foto opcional: red, 429, ApiError, AbortError, TypeError… se ignoran.
+    } finally {
+      if (currentImageId === imageId) imageController = null;
+    }
+  }
+
   async function loadArtist() {
+    cancelImage();
     requestId += 1;
     const currentId = requestId;
     controller?.abort();
@@ -96,6 +153,7 @@ export function renderArtistView({ mbid, catalog = defaultCatalog } = {}) {
             description: 'Este artista aún no tiene lanzamientos registrados en MusicBrainz.',
           }),
         );
+        if (artist) void loadArtistImage(artist, summary, header);
         return;
       }
 
@@ -122,6 +180,7 @@ export function renderArtistView({ mbid, catalog = defaultCatalog } = {}) {
       });
 
       show(header, filters, panel);
+      if (artist) void loadArtistImage(artist, summary, header);
     } catch (error) {
       if (currentId !== requestId || signal.aborted || isAbortError(error) || !root.isConnected) {
         return;

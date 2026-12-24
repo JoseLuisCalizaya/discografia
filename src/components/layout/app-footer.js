@@ -22,6 +22,8 @@ export function renderAppFooter() {
         externalLink('https://coverartarchive.org', 'Cover Art Archive'),
         ' · Previews de ',
         externalLink('https://performance-partners.apple.com/search-api', 'iTunes Search API'),
+        ' · Fotos de artistas de ',
+        externalLink('https://www.theaudiodb.com', 'TheAudioDB'),
       ]),
     ]),
   ]);

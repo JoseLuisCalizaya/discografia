@@ -82,6 +82,58 @@ describe('renderArtistHeader', () => {
     }
   });
 
+  it('muestra un avatar con monograma decorativo cuando no hay foto', () => {
+    const node = renderArtistHeader({ artist: makeArtist() });
+    const avatar = node.querySelector('.artist-header__avatar');
+    const monogram = avatar.querySelector('.artist-header__monogram');
+
+    expect(avatar).not.toBeNull();
+    expect(monogram).not.toBeNull();
+    expect(monogram.textContent).toBe('R');
+    expect(monogram.getAttribute('aria-hidden')).toBe('true');
+    expect(avatar.querySelector('img')).toBeNull();
+  });
+
+  it('muestra la foto https del artista y cae al monograma si falla la carga', () => {
+    const url = 'https://r2.theaudiodb.com/images/media/artist/thumb/x.jpg/small';
+    const node = renderArtistHeader({
+      artist: makeArtist({ name: '  Ángeles  ', imageUrl: `  ${url}  ` }),
+    });
+    const avatar = node.querySelector('.artist-header__avatar');
+    const image = avatar.querySelector('img.artist-header__image');
+
+    expect(image).not.toBeNull();
+    expect(image.getAttribute('src')).toBe(url);
+    expect(image.getAttribute('alt')).toBe('Foto de Ángeles');
+    expect(image.getAttribute('loading')).toBe('lazy');
+    expect(image.getAttribute('decoding')).toBe('async');
+
+    image.dispatchEvent(new Event('error'));
+
+    expect(avatar.querySelector('img')).toBeNull();
+    expect(avatar.querySelector('.artist-header__monogram').textContent).toBe('Á');
+  });
+
+  it.each([
+    ['vacía', ''],
+    ['solo espacios', '   '],
+    ['http', 'http://example.test/foto.jpg'],
+    ['javascript', 'javascript:alert(1)'],
+    ['data', 'data:image/png;base64,AAAA'],
+  ])('ignora una imageUrl no válida (%s) y mantiene el monograma', (_caso, imageUrl) => {
+    const node = renderArtistHeader({ artist: makeArtist({ imageUrl }) });
+
+    expect(node.querySelector('.artist-header__image')).toBeNull();
+    expect(node.querySelector('.artist-header__monogram').textContent).toBe('R');
+  });
+
+  it('usa la inicial del nombre de respaldo como monograma si el nombre queda vacío', () => {
+    const node = renderArtistHeader({ artist: makeArtist({ name: '   ' }) });
+
+    expect(node.querySelector('#artist-title').textContent).toBe('Artista desconocido');
+    expect(node.querySelector('.artist-header__monogram').textContent).toBe('A');
+  });
+
   it('inserta nombre, desambiguación y resumen como texto y no como HTML', () => {
     const node = renderArtistHeader({
       artist: makeArtist({
