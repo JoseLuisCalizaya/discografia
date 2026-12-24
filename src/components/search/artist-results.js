@@ -38,6 +38,7 @@ function initialOf(name) {
  *           <span class="artist-result__meta">Grupo · Reino Unido · 1985–presente</span>
  *           <span class="artist-result__disambiguation">tribute band</span>
  *         </span>
+ *         <span class="artist-result__chevron" aria-hidden="true">›</span>
  *       </a>
  *     </li>
  *   </ul>
@@ -80,6 +81,7 @@ export function renderArtistResults({ artists = [], query = '', onSelect } = {})
             ? el('span', { class: 'artist-result__disambiguation' }, artist.disambiguation)
             : null,
         ]),
+        el('span', { class: 'artist-result__chevron', 'aria-hidden': 'true' }, '›'),
       ]),
     ]);
   });

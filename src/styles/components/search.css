@@ -113,8 +113,25 @@
 
 /* ---------- home-view ---------- */
 
+/* Ancho cómodo y centrado para el contenido de la vista de inicio. */
+.view--home {
+  inline-size: 100%;
+  max-width: 60rem;
+  margin-inline: auto;
+}
+
 /* En estado idle el contenedor está vacío: que no reserve espacio en la rejilla de .view. */
 .home-view__results:empty {
+  display: none;
+}
+
+/* Con una búsqueda en curso o resultados, el héroe se compacta para dejar paso al contenido. */
+.view--home:not(.view--home-idle) .view__title {
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
+  line-height: 1.2;
+}
+
+.view--home:not(.view--home-idle) .view__lead {
   display: none;
 }
 
@@ -145,16 +162,15 @@
   justify-items: center;
 }
 
+.view--home-idle .recent-searches__header {
+  justify-content: center;
+}
+
 .view--home-idle .recent-searches__list {
   justify-content: center;
 }
 
 /* ---------- artist-results ---------- */
-
-/*
- * `.artist-result` (el <li>) no tiene regla propia a propósito: la lista ya es una
- * rejilla con `gap` y todo el aspecto de cada tarjeta vive en `.artist-result__link`.
- */
 
 .artist-results {
   display: grid;
@@ -170,16 +186,24 @@
 
 .artist-results__list {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
   gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Cada tarjeta ocupa la altura de su fila para que la rejilla quede uniforme. */
+.artist-result {
+  display: grid;
+  min-inline-size: 0;
+}
+
 .artist-result__link {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  block-size: 100%;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -188,12 +212,14 @@
   text-decoration: none;
   transition:
     border-color var(--transition-fast),
-    background-color var(--transition-fast);
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast);
 }
 
 .artist-result__link:hover {
   border-color: var(--color-primary);
   background: var(--color-surface-muted);
+  box-shadow: var(--shadow-card);
 }
 
 /* Feedback inmediato en táctil (donde :hover no es fiable o se queda pegado). */
@@ -207,17 +233,37 @@
   place-items: center;
   inline-size: var(--space-12);
   block-size: var(--space-12);
+  border: 1px solid var(--color-avatar-border);
   border-radius: 50%;
-  background: var(--color-primary);
-  color: var(--color-primary-contrast);
+  background: var(--color-avatar-bg);
+  color: var(--color-primary);
   font-size: 1.125rem;
   font-weight: 700;
 }
 
 .artist-result__body {
   display: grid;
+  flex: 1 1 auto;
   gap: 2px;
   min-width: 0;
+}
+
+.artist-result__chevron {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  padding-inline-start: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: 1.25rem;
+  line-height: 1;
+  transition:
+    color var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.artist-result__link:hover .artist-result__chevron,
+.artist-result__link:active .artist-result__chevron {
+  color: var(--color-primary);
+  transform: translateX(4px);
 }
 
 .artist-result__name {
@@ -251,8 +297,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  justify-content: flex-start;
+  gap: var(--space-2);
 }
 
 .recent-searches__title {

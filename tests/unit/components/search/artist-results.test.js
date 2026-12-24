@@ -59,6 +59,25 @@ describe('renderArtistResults › estructura', () => {
     expect(textOf(noQuery, '.artist-results__summary')).toBe('2 artistas');
   });
 
+  it('añade un chevron decorativo al final de cada enlace', () => {
+    const node = renderArtistResults({
+      artists: [makeArtist(), makeArtist({ mbid: 'mbid-2', name: 'Portishead' })],
+      query: 'x',
+    });
+    const links = [...node.querySelectorAll('.artist-result__link')];
+    const chevrons = [...node.querySelectorAll('.artist-result__chevron')];
+
+    expect(chevrons).toHaveLength(2);
+    expect(
+      chevrons.every(
+        (chevron) => chevron.textContent === '›' && chevron.getAttribute('aria-hidden') === 'true',
+      ),
+    ).toBe(true);
+    expect(
+      links.every((link) => link.lastElementChild.classList.contains('artist-result__chevron')),
+    ).toBe(true);
+  });
+
   it('pinta el nombre de cada artista en su tarjeta', () => {
     const node = renderArtistResults({
       artists: [makeArtist(), makeArtist({ mbid: 'mbid-2', name: 'Portishead' })],
