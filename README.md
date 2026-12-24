@@ -2,7 +2,7 @@
 
 Aplicación web que busca un artista y muestra **toda su discografía**: álbumes de estudio, EP, sencillos, discos en vivo y recopilaciones, con portadas, fecha de lanzamiento y tracklist.
 
-> **Estado:** Fase 6 (pulido) completada: búsqueda de artistas, discografía completa con foto del artista (TheAudioDB por MBID, opcional), detalle con tracklist multidisco y previews opcionales de 30 s con iTunes Search, búsquedas recientes persistentes, accesibilidad (enlace «Saltar al contenido», foco AA, `theme-color` claro/oscuro), `checkJs`/typecheck en CI y despliegue manual a GitHub Pages. Proyecto completo; ver [roadmap](#roadmap).
+> **Estado:** Fase 6 (pulido) completada: búsqueda de artistas con fotos progresivas en resultados y ficha (TheAudioDB por MBID, opcionales), discografía completa, detalle con tracklist multidisco y previews opcionales de 30 s con iTunes Search, búsquedas recientes persistentes, accesibilidad (enlace «Saltar al contenido», foco AA, `theme-color` claro/oscuro), `checkJs`/typecheck en CI y despliegue manual a GitHub Pages. Proyecto completo; ver [roadmap](#roadmap).
 
 ## Stack
 
@@ -19,7 +19,7 @@ Aplicación web que busca un artista y muestra **toda su discografía**: álbume
 - **MusicBrainz** → artistas y discografía (release groups tipados: álbum, EP, sencillo, en vivo…).
 - **Cover Art Archive** → portadas.
 - **iTunes Search API** → previews de 30 s y portadas de respaldo (opcional).
-- **TheAudioDB** → foto del artista en la ficha, por MBID exacto y con respaldo a monograma (opcional; clave pública `123`).
+- **TheAudioDB** → foto del artista en resultados y ficha, por MBID exacto, carga progresiva y respaldo a monograma (opcional; clave pública `123`).
 
 Detalles, límites y alternativas descartadas en [`docs/api-sources.md`](docs/api-sources.md).
 
@@ -168,7 +168,7 @@ Reglas de dependencia (detalle en [`docs/architecture.md`](docs/architecture.md)
 - [x] **Fase 4 — Detalle de álbum:** `album-view` conectada a `catalog.getAlbumDetail`, selección del release oficial más antiguo, cabecera `album-detail` (portada 1200 con placeholder, artista enlazado, fecha/tipo/sello), `track-list` multidisco con duraciones formateadas, estados de carga/vacío/error con reintento y tests jsdom.
 - [x] **Fase 5 — Previews (opcional):** `catalog.findPreviews` con cliente/mapper de iTunes (cola propia de 1 req/3 s y caché), `normalizeTrackTitle` para cruzar títulos, carga no bloqueante y silenciosa en `album-view`, botón play/pausa con audio de 30 s y enlace a Apple Music en `track-list`, estilos y tests jsdom.
 - [x] **Fase 6 — Pulido:** accesibilidad (enlace «Saltar al contenido», `main` enfocable, contraste de foco AA en claro/oscuro, `theme-color` claro/oscuro, tamaño táctil de previews), búsquedas recientes persistentes en `localStorage` (`createRecentSearches`, componente `recent-searches` y estilos), `checkJs` con TypeScript en CI (`tsconfig.json`, `npm run typecheck`), workflow manual de despliegue a GitHub Pages y tests de shell/app/storage/recientes.
-- [x] **Ampliación — Fotos de artistas:** `catalog.findArtistImage` con cliente/mapper de TheAudioDB por MBID (cola propia de 30 req/min, caché y validación `https`), carga no bloqueante en `artist-view`, avatar circular en `artist-header` con fallback a monograma y atribución en el pie.
+- [x] **Ampliación — Fotos de artistas:** `catalog.findArtistImage` con cliente/mapper de TheAudioDB por MBID (cola propia de 30 req/min, caché compartida y validación `https`), carga progresiva secuencial y abortable en `artist-results` (una petición cada vez, fade-in al cargar), carga no bloqueante en `artist-view`, avatar circular en `artist-header` con fallback a monograma y atribución en el pie.
 
 ## Despliegue
 

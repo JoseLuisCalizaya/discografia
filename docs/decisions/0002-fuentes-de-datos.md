@@ -12,7 +12,7 @@ El requisito central es encontrar **todos los álbumes** de un artista. El desar
 1. **MusicBrainz** como fuente de verdad para artistas y discografía (release groups con tipo y fecha).
 2. **Cover Art Archive** para portadas.
 3. **iTunes Search API** como complemento opcional para previews de 30 s y portadas de respaldo.
-4. **TheAudioDB** (ampliación posterior) como complemento opcional solo para la foto del artista en la ficha, consultada por MBID exacto con la clave pública `123`; el avatar de la búsqueda mantiene el monograma local.
+4. **TheAudioDB** (ampliación posterior) como complemento opcional para las fotos de artistas en resultados y ficha, consultadas por MBID exacto con la clave pública `123`, carga progresiva en segundo plano y fallback a monograma local.
 5. Toda integración externa queda detrás de `services/catalog.js` para poder cambiar de proveedor sin tocar la UI.
 
 ## Consecuencias

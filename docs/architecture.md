@@ -67,7 +67,7 @@
 3. `catalog` delega en `musicbrainz.client.searchArtists`, que pasa por `fetchJson` + rate limiter + caché.
 4. `musicbrainz.mappers › mapArtist` normaliza la respuesta a `Artist[]`.
 5. `home-view` pinta el resultado en `.home-view__results`:
-   - `artist-results` con los candidatos (avatar/monograma, nombre, tipo, país, años y desambiguación) si hay artistas,
+   - `artist-results` con los candidatos (avatar/monograma, nombre, tipo, país, años y desambiguación) si hay artistas. Si el catálogo expone `findArtistImage`, las tarjetas se pintan al instante con su inicial y luego cargan las fotos en segundo plano, de una en una y con un `AbortController` propio que se cancela al buscar de nuevo, limpiar el campo o desmontar la vista. Cada foto sustituye al monograma con un fade-in solo cuando termina de cargar; si falta, falla o la API devuelve error, se queda la inicial y se detiene el resto de peticiones de esa búsqueda,
    - `empty-state` si la lista viene vacía,
    - `error-message` con botón «Reintentar» si falla (red, 429, 5xx; 404 no ofrece reintento).
 6. Una búsqueda con éxito (resultados o vacío) guarda el término recortado en `createRecentSearches` (`localStorage`, máximo 5, sin duplicados case-insensitive); `home-view` pinta `recent-searches` bajo el buscador si hay términos. Pulsar un término rellena el input y relanza `runSearch` al momento (sin debounce); «Limpiar» vacía el historial. Si la búsqueda falla, se aborta o la vista se desmonta, el término no se guarda.
@@ -123,7 +123,7 @@ Reglas de la API que hay que respetar siempre:
 - **MusicBrainz:** máximo 1 petición por segundo por IP; ante `503` reintentar con espera (la API tiene límite global y a veces está saturada).
 - **iTunes:** ~20 peticiones por minuto por IP; cachear y no pedir por cada tecla. En la Fase 5 solo se usa `search?entity=song` para previews opcionales; un fallo de iTunes no rompe el detalle del álbum.
 - **Cover Art Archive:** las portadas se usan por URL; si responde 404 se muestra un placeholder local.
-- **TheAudioDB:** 30 peticiones por minuto con la clave pública `123`; solo se pide la foto del artista al abrir su ficha (una petición por artista, cacheada 10 min) y cualquier fallo se ignora. El pie enlaza a TheAudioDB como atribución.
+- **TheAudioDB:** 30 peticiones por minuto con la clave pública `123`; se piden fotos en los resultados de búsqueda (progresivas, secuenciales y cancelables) y en la ficha del artista, con caché compartida por MBID de 10 min y fallo silencioso. El pie enlaza a TheAudioDB como atribución.
 
 ## 6. Manejo de errores
 
