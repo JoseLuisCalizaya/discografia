@@ -31,13 +31,14 @@ Verificado el **21 de diciembre de 2026** (TheAudioDB `artist-mb.php` ampliado e
 | Buscar artistas              | `GET /artist?query=<nombre>&limit=10&fmt=json`                                                        |
 | Detalle de artista           | `GET /artist/<mbid>?fmt=json`                                                                         |
 | Discografía (release groups) | `GET /release-group?artist=<mbid>&release-group-status=website-default&limit=100&offset=<n>&fmt=json` |
-| Releases de un grupo         | `GET /release-group/<mbid>?inc=releases&fmt=json`                                                     |
-| Tracklist de un release      | `GET /release/<mbid>?inc=recordings&fmt=json`                                                         |
+| Releases de un grupo         | `GET /release-group/<mbid>?inc=releases+artist-credits&fmt=json`                                      |
+| Tracklist de un release      | `GET /release/<mbid>?inc=recordings+artist-credits+labels&fmt=json`                                   |
 
 Notas sobre la respuesta de `release-group`:
 
 - Campos útiles: `id`, `title`, `first-release-date`, `primary-type` (`Album`, `Single`, `EP`, `Broadcast`, `Other`), `secondary-types` (`Live`, `Compilation`, `Remix`, `Soundtrack`, `Demo`, …), `artist-credit`, `releases`.
 - `release-group-status=website-default` excluye los grupos formados solo por bootlegs/promos.
+- **Importante:** `artist-credit` solo llega si se pide `inc=artist-credits` (tanto en `release-group` como en `release`); sin él, `mapAlbumDetail` cae en «Artista desconocido». El cliente pide `releases+artist-credits` en el grupo y `recordings+artist-credits+labels` en el release (para tracklist, respaldo de artista y sello).
 - Un artista popular puede tener cientos de release groups (en la prueba con Radiohead: **588**). Filtrar por tipo en la UI y paginar.
 - MusicBrainz incluye muchos discos en vivo; clasificar con `domain/release-group.js` y no mezclarlos con los álbumes de estudio.
 
