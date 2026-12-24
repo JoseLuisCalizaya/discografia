@@ -169,8 +169,9 @@ a.album-detail__artist:active {
 
 @media (min-width: 48rem) {
   .album-detail {
-    grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
-    align-items: end;
+    /* Portada de 120px (7.5rem): misma altura que el bloque título + artista + meta. */
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    align-items: center;
     /* Poco hueco horizontal: el texto queda pegado al borde derecho de la portada. */
     gap: var(--space-6) var(--space-4);
   }
